@@ -4051,6 +4051,7 @@
     radioIndex = 0;
     radioSeen.clear();
     document.body.classList.add("tank");
+    document.body.classList.remove("tank-spectator");
     reset();
     $("banner").classList.remove("show");
     goFullscreen();
@@ -4836,7 +4837,7 @@
         tankNet.playerCount=m.playerCount||0;tankNet.spectatorCount=m.spectatorCount||0;tankNet.queueCount=m.queueCount||0;tankNet.queued=!!m.queued;
         if(state!=="play"&&state!=="over")showSalaLobby("Conectado à sala pública.");
       } else if(m.type==="role"){
-        tankNet.role=m.role||"spectator";tankNet.playerCount=m.playerCount||0;tankNet.queued=false;tankNet.selfReady=false;tankNet.selfOut=false;tankNet.eliminatedSent=false;
+        tankNet.role=m.role||"spectator";tankNet.playerCount=m.playerCount||0;tankNet.queued=false;tankNet.selfReady=false;tankNet.selfOut=false;tankNet.eliminatedSent=false;document.body.classList.remove("tank-spectator");
         tankPlayers=tankNet.playerCount>1?2:1;showSalaLobby(m.message||"Sua vaga está disponível.");
       } else if(m.type==="start"&&(tankNet.role==="host"||tankNet.role==="guest")){
         tankNet.playerCount=m.playerCount||tankNet.playerCount;tankPlayers=tankNet.playerCount>1?2:1;tankNet.started=true;tankNet.levelSent=false;tankNet.snapshotSeq=0;tankNet.lastReceivedSeq=0;tStart();
@@ -4857,7 +4858,7 @@
   function showSalaLobby(message){
     state="tonline";const host=tankNet.role==="host",guest=tankNet.role==="guest",watch=tankNet.role==="spectator";
     showOv(`<h2 class="title">MODO SALA</h2><p class="sub">${message||"Sala pública do Arena Verde"}</p>
-      <div class="res"><div>JOGADORES<b>${tankNet.playerCount}/2</b></div><div>ASSISTINDO<b>${tankNet.spectatorCount}</b></div></div>
+      <div class="res"><div>JOGADORES<b>${tankNet.playerCount}/2</b></div><div>ASSISTINDO<b>${tankNet.spectatorCount}</b></div><div>FILA<b>${tankNet.queueCount}</b></div></div>
       ${host?'<p class="hint">VOCÊ É O JOGADOR 1. Pode iniciar sozinho ou aguardar o segundo jogador.</p>':guest?'<p class="hint">VOCÊ É O JOGADOR 2. Aguardando o início da partida.</p>':'<p class="hint">Assista à batalha ao vivo e entre na fila para a próxima partida.</p>'}
       ${watch?'<button class="big" data-a="salajoin">${tankNet.queued?"VOCÊ ESTÁ NA FILA":"ENTRAR NA PRÓXIMA PARTIDA"}</button>':""}
       ${host?'<button class="big" data-a="salastart">INICIAR PARTIDA ▶</button>':""}
