@@ -204,7 +204,7 @@ export class TankRoom {
 
 // Sala pública do Modo Tanque: dois jogadores ativos, espectadores e fila.
 export class TankLobby {
-  constructor(state, env) { this.state=state; this.env=env; this.started=false; this.lastSnapshot=null; }
+  constructor(state, env) { this.state=state; this.env=env; this.started=false; this.lastSnapshot=null; this.ready=state.blockConcurrencyWhile(async()=>{this.started=!!(await state.storage.get("started"));}); }
   sockets(){ return this.state.getWebSockets(); }
   attachment(ws){ return ws.deserializeAttachment()||{}; }
   counts(){ const all=this.sockets(),players=all.filter(s=>["host","guest"].includes(this.attachment(s).role));return {playerCount:players.length,spectatorCount:all.length-players.length,queueCount:all.filter(s=>this.attachment(s).queued).length}; }
@@ -219,30 +219,32 @@ export class TankLobby {
     for(const ws of all)this.sendState(ws);
   }
   async fetch(request){
+    await this.ready;
     if(request.headers.get("Upgrade")!=="websocket")return new Response("WebSocket required",{status:426});
     const pair=new WebSocketPair(),client=pair[0],server=pair[1];this.state.acceptWebSocket(server);server.serializeAttachment({role:"spectator",queued:false,ready:false});
     server.send(JSON.stringify({type:"joined",role:"spectator",...this.counts()}));
-    if(this.lastSnapshot)server.send(this.lastSnapshot);else if(this.started)this.broadcast({type:"snapshot-request"},a=>a.role==="host");
+    if(this.lastSnapshot)server.send(this.lastSnapshot);if(this.started)this.broadcast({type:"snapshot-request"},a=>a.role==="host");
     this.sendState(server);return new Response(null,{status:101,webSocket:client});
   }
-  webSocketMessage(ws,message){
+  async webSocketMessage(ws,message){
+    await this.ready;
     let m;try{m=JSON.parse(message);}catch{return;}
     const a=this.attachment(ws),all=this.sockets(),host=all.find(s=>this.attachment(s).role==="host");
     if(m.type==="queue"){a.queued=true;ws.serializeAttachment(a);this.assignQueue();return;}
     if(m.type==="ready"){a.ready=!!m.ready;ws.serializeAttachment(a);this.sendState(ws);return;}
     if(m.type==="start-request"&&a.role==="host"&&!this.started){
-      const guest=all.find(s=>this.attachment(s).role==="guest");if(guest&&!this.attachment(guest).ready)return;
-      this.started=true;this.lastSnapshot=null;this.broadcast({type:"start",...this.counts()},x=>x.role==="host"||x.role==="guest");for(const s of all)this.sendState(s);return;
+      this.started=true;await this.state.storage.put("started",true);this.lastSnapshot=null;this.broadcast({type:"start",...this.counts()},x=>x.role==="host"||x.role==="guest");for(const s of all)this.sendState(s);return;
     }
     if(m.type==="input"&&a.role==="guest"&&host){try{host.send(JSON.stringify(m));}catch{}return;}
     if(m.type==="snapshot"&&a.role==="host"){this.lastSnapshot=JSON.stringify(m);this.broadcast(m,(_x,s)=>s!==ws);return;}
     if(m.type==="snapshot-request"&&a.role==="spectator"&&host){try{host.send(JSON.stringify({type:"snapshot-request"}));}catch{}return;}
     if(m.type==="eliminated"){if(a.role==="guest"){a.role="spectator";a.queued=false;ws.serializeAttachment(a);if(host)try{host.send(JSON.stringify({type:"player-left"}));}catch{}}this.broadcast({type:"eliminated",slot:m.slot||0},x=>x.role==="spectator");for(const s of this.sockets())this.sendState(s);return;}
-    if(m.type==="ended"&&a.role==="host"){this.started=false;this.lastSnapshot=null;for(const s of all){const x=this.attachment(s);x.role="spectator";x.ready=false;s.serializeAttachment(x);}this.broadcast({type:"ended",won:!!m.won});this.assignQueue();return;}
+    if(m.type==="ended"&&a.role==="host"){this.started=false;await this.state.storage.put("started",false);this.lastSnapshot=null;for(const s of all){const x=this.attachment(s);x.role="spectator";x.ready=false;s.serializeAttachment(x);}this.broadcast({type:"ended",won:!!m.won});this.assignQueue();return;}
   }
-  webSocketClose(ws){
+  async webSocketClose(ws){
+    await this.ready;
     const a=this.attachment(ws),all=this.sockets();
-    if(a.role==="host"&&this.started){this.started=false;this.lastSnapshot=null;this.broadcast({type:"ended",won:false});for(const s of all){const x=this.attachment(s);x.role="spectator";x.ready=false;s.serializeAttachment(x);}this.assignQueue();}
+    if(a.role==="host"&&this.started){this.started=false;await this.state.storage.put("started",false);this.lastSnapshot=null;this.broadcast({type:"ended",won:false});for(const s of all){const x=this.attachment(s);x.role="spectator";x.ready=false;s.serializeAttachment(x);}this.assignQueue();}
     else if(a.role==="guest"){const host=all.find(s=>this.attachment(s).role==="host");if(host)try{host.send(JSON.stringify({type:"player-left"}));}catch{}}
     this.assignQueue();for(const s of this.sockets())this.sendState(s);
   }
