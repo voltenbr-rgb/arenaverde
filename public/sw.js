@@ -1,10 +1,11 @@
 // Arena Verde — service worker: funciona offline e pega versões novas automaticamente.
-const V = "arenaverde-v68";
+const V = "arenaverde-v69";
 const REGION_CACHE = "arenaverde-regions-v1";
 const SHELL = [
   "/",
   "/style.css",
   "/game.js",
+  "/models/merkava_mk4.glb",
   "/tank3d.html",
   "/tank3d.css",
   "/tank3d.js",
