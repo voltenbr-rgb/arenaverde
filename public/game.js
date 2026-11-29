@@ -3373,6 +3373,9 @@
     root.classList.toggle("ctl-edit", !!mobileCfg.edit);
     for (const [id, value] of [["ctlOpacity",mobileCfg.opacity],["ctlSensitivity",mobileCfg.sensitivity],["ctlSize",mobileCfg.size],["ctlStyle",mobileCfg.style]]) { const el=$(id); if(el) el.value=value; }
     const edit=$("ctlEdit"); if(edit) edit.textContent=mobileCfg.edit ? "CONCLUIR POSIÇÃO" : "MOVER BOTÕES";
+    const quickEdit=$("ctlEditQuick"), quickPlay=$("ctlPlayQuick");
+    if(quickEdit) quickEdit.hidden=!!mobileCfg.edit;
+    if(quickPlay) quickPlay.hidden=!mobileCfg.edit;
     document.querySelectorAll("[data-drag]").forEach(el=>{ const p=mobileCfg.positions?.[el.dataset.drag]; if(p){el.style.left=p.x+"%";el.style.top=p.y+"%";el.style.right="auto";el.style.bottom="auto";} });
   }
   function saveMobileCfg() { store.set("mobileControls", mobileCfg); applyMobileCfg(); }
@@ -3884,27 +3887,29 @@
   function engineOn() {
     try {
       if (!AC || engine) return;
-      const o = AC.createOscillator(),
-        f = AC.createBiquadFilter(),
-        g = AC.createGain();
-      o.type = "sawtooth";
-      o.frequency.value = 38;
-      f.type = "lowpass";
-      f.frequency.value = 190;
-      g.gain.value = 0;
-      o.connect(f);
-      f.connect(g);
-      g.connect(sfxG);
-      o.start();
-      engine = { o, g };
+      const o = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain();
+      o.type = "sawtooth"; o.frequency.value = 38;
+      f.type = "lowpass"; f.frequency.value = 190; g.gain.value = 0;
+      o.connect(f); f.connect(g); g.connect(sfxG); o.start();
+      // Ruído contínuo filtrado para simular o atrito metálico das esteiras.
+      const count = Math.max(1, Math.floor(AC.sampleRate * 1.25));
+      const buffer = AC.createBuffer(1, count, AC.sampleRate), samples = buffer.getChannelData(0);
+      for (let i = 0; i < count; i++) samples[i] = (Math.random()*2-1) * 0.42;
+      const track = AC.createBufferSource(), trackFilter = AC.createBiquadFilter(), trackGain = AC.createGain();
+      track.buffer = buffer; track.loop = true;
+      trackFilter.type = "bandpass"; trackFilter.frequency.value = 260; trackFilter.Q.value = 0.72;
+      trackGain.gain.value = 0;
+      track.connect(trackFilter); trackFilter.connect(trackGain); trackGain.connect(sfxG); track.start();
+      engine = { o, g, track, trackGain, trackFilter };
     } catch (e) {}
   }
   function engineOff() {
     if (!engine) return;
     try {
       engine.g.gain.setTargetAtTime(0, AC.currentTime, 0.05);
-      const o = engine.o;
-      setTimeout(() => o.stop(), 300);
+      engine.trackGain?.gain.setTargetAtTime(0, AC.currentTime, 0.05);
+      const o = engine.o, track = engine.track;
+      setTimeout(() => { try { o.stop(); track?.stop(); } catch (e) {} }, 300);
     } catch (e) {}
     engine = null;
   }
@@ -4556,6 +4561,7 @@
     for (const a of tSoldiers) {
       if (a.dead) continue;
       a.t += dt; a.fl = Math.max(0, a.fl - dt); a.cd -= dt;
+      a.recoil = Math.max(0, (a.recoil || 0) - dt * 2.8);
       // A guarnição da base permanece em suas posições durante toda a missão.
       // Os soldados de reforço convocados pelo jogador continuam acompanhando o tanque.
       if (a.baseDefender) {
@@ -4572,11 +4578,11 @@
               tp.push({k:"shell",x:a.x+Math.cos(ang)*9,y:a.y+Math.sin(ang)*9,h:12,
                 vx:Math.cos(ang)*speed,vy:Math.sin(ang)*speed,life:1.35,
                 dmg:34,splash:48,bk:0,owner:0});
-              a.cd=2.7;
+              a.cd=2.7; a.recoil=0.16;
             } else {
               tp.push({k:"ally",x:a.x+Math.cos(ang)*8,y:a.y+Math.sin(ang)*8,h:12,
                 vx:Math.cos(ang)*speed,vy:Math.sin(ang)*speed,life:.62,dmg:13,owner:0});
-              a.cd=.58;
+              a.cd=.58; a.recoil=0.12;
             }
           }
         }
@@ -4606,7 +4612,7 @@
         a.aim = turnTo(a.aim, Math.atan2(target.y-a.y,target.x-a.x), 7*dt);
         if (a.cd <= 0) {
           const ang=a.aim; tp.push({k:"ally",x:a.x+Math.cos(ang)*8,y:a.y+Math.sin(ang)*8,h:12,vx:Math.cos(ang)*390,vy:Math.sin(ang)*390,life:.62,dmg:13,owner:0});
-          a.cd=.48; const [fx,fy]=P(a.x+Math.cos(ang)*8,a.y+Math.sin(ang)*8,12); G(GL.y,fx,fy,{r0:1.5,r1:3,life:.07,a:.8});
+          a.cd=.48; a.recoil=0.12; const [fx,fy]=P(a.x+Math.cos(ang)*8,a.y+Math.sin(ang)*8,12); G(GL.y,fx,fy,{r0:1.5,r1:3,life:.07,a:.8});
         }
       }
     }
@@ -5465,8 +5471,13 @@
     }
     if (engine) {
       const f = Math.min(1, Math.abs(T.vel) / st.speed);
-      engine.g.gain.setTargetAtTime(sound ? 0.05 + 0.1 * f : 0, AC.currentTime, 0.08);
+      engine.g.gain.setTargetAtTime(sound ? 0.045 + 0.085 * f : 0, AC.currentTime, 0.08);
       engine.o.frequency.setTargetAtTime(36 + 34 * f, AC.currentTime, 0.1);
+      if (engine.trackGain) {
+        const turning = Math.min(1, Math.abs(rot) * 1.8);
+        engine.trackGain.gain.setTargetAtTime(sound ? 0.012 + 0.045*f + 0.018*turning : 0, AC.currentTime, 0.12);
+        engine.trackFilter.frequency.setTargetAtTime(190 + 330*f + 110*turning, AC.currentTime, 0.14);
+      }
     }
     updateAlliedSoldiers(dt);
     // --- torreta: mobile = setas dedicadas; desktop = cursor do mouse/controle
@@ -6275,13 +6286,24 @@
       shadow(sx, sy, 7*K);
       const facing = a.aim != null && tz.some(z => !z.dead && Math.hypot(z.x-a.x,z.y-a.y)<245)
         ? a.aim : (a.walking ? a.walkAng : (a.aim || T.ang));
-      const bob = a.walking ? Math.abs(Math.sin(a.walkT || 0)) * 0.45*K : 0;
+      const sprite = a.weapon === "bazooka" ? IMG.missile : IMG.rifle;
+      const fallback = a.weapon === "bazooka" ? FR.missile.idle : FR.rifle.idle;
+      const bob = a.walking ? Math.abs(Math.sin(a.walkT || 0)) * 1.05*K : Math.sin((a.t || 0) * 2.6) * 0.22*K;
+      const stride = a.walking ? Math.sin((a.walkT || 0) * 2) * 0.045 : 0;
+      const recoil = Math.max(0, a.recoil || 0);
       ctx.save();
-      ctx.translate(sx, sy + bob);
-      ctx.rotate(facing || 0);
-      ctx.drawImage(a.baseDefender && a.weapon === "bazooka" ? FR.missile.idle : FR.rifle.idle, -9*K, -16*K, 18*K, 16*K);
+      ctx.translate(sx - Math.cos(facing || 0) * recoil * 4*K, sy + bob);
+      ctx.rotate((facing || 0) + stride);
+      if (sprite && sprite.complete && sprite.naturalWidth) {
+        // Sprites originais detalhados da Arena Verde, com transparência.
+        const sh = 22*K, sw = sh * sprite.naturalWidth / sprite.naturalHeight;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(sprite, -sw/2, -sh, sw, sh);
+      } else {
+        ctx.drawImage(fallback, -9*K, -16*K, 18*K, 16*K);
+      }
       ctx.restore();
-      bar(sx, sy - 20*K, a.hp, a.max);
+      bar(sx, sy - 25*K, a.hp, a.max);
     }, 0.4);
     for (const c of tdrops)
       push(c.x, c.y, () => {
@@ -6657,7 +6679,14 @@
   $("ctlSensitivity").addEventListener("input", e => { mobileCfg.sensitivity = +e.target.value; saveMobileCfg(); });
   $("ctlSize").addEventListener("input", e => { mobileCfg.size = +e.target.value; saveMobileCfg(); });
   $("ctlStyle").addEventListener("change", e => { mobileCfg.style = e.target.value; saveMobileCfg(); });
-  $("ctlEdit").addEventListener("click",()=>{mobileCfg.edit=!mobileCfg.edit;saveMobileCfg();});
+  const setHudEdit = (enabled) => {
+    mobileCfg.edit = !!enabled;
+    saveMobileCfg();
+    if (mobileCfg.edit) $("tOptionsPanel").hidden = true;
+  };
+  $("ctlEdit").addEventListener("click",()=>setHudEdit(!mobileCfg.edit));
+  $("ctlEditQuick").addEventListener("click",()=>setHudEdit(true));
+  $("ctlPlayQuick").addEventListener("click",()=>setHudEdit(false));
   $("ctlReset").addEventListener("click",()=>{Object.assign(mobileCfg,{opacity:78,sensitivity:100,size:100,style:"verde",positions:{},edit:false});document.querySelectorAll("[data-drag]").forEach(el=>{el.style.left="";el.style.top="";el.style.right="";el.style.bottom="";});saveMobileCfg();});
 
 
