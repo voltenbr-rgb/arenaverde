@@ -3813,6 +3813,19 @@
       boss: true,
       intro: "O Chefão protege a extração. Acabe com ele!",
     },
+    {
+      n: "Operação Resgate",
+      L: 128,
+      W: 15,
+      vertical: true,
+      rescue: true,
+      theme: "noite",
+      nests: 7,
+      zs: ["normal", "runner", "armored", "spitter"],
+      trees: 0.22,
+      boss: true,
+      intro: "Desça pelo vale escuro, destrua os ninhos e alcance a zona de resgate da equipe isolada!",
+    },
   ];
   const THEMES = {
     grama: {
@@ -3860,6 +3873,15 @@
       leaf: ["#2a3d1a", "#3b5224", "#4a632b"],
       rock: "#6b6d66",
     },
+    noite: {
+      g: ["#26372f", "#202f2a"],
+      tuft: "#17251f",
+      road: "#41433d",
+      road2: "#343833",
+      edge: "#101a19",
+      leaf: ["#172a22", "#24382d", "#344538"],
+      rock: "#59625e",
+    },
   };
   // objetos destrutíveis: r = raio de colisão, block = bloqueia, crush = o tanque esmaga andando
   const OBJ = {
@@ -3893,11 +3915,17 @@
     hint = "";
   const W_CELLS = 11;
   // mundo -> tela do mundo (sem câmera)
-  const wiso = (x, y) => [(x * ISO.cx + y * ISO.rx) / CELL, (x * ISO.cy + y * ISO.ry) / CELL];
+  // A campanha normal segue na horizontal. A missão vertical gira o plano do mapa
+  // no próprio projetor isométrico, mantendo a física e as colisões no mesmo espaço lógico.
+  const wiso = (x, y) => {
+    if (LV?.M?.vertical) { const mx = LV.W - y, my = x; return [(mx * ISO.cx + my * ISO.rx) / CELL, (mx * ISO.cy + my * ISO.ry) / CELL]; }
+    return [(x * ISO.cx + y * ISO.rx) / CELL, (x * ISO.cy + y * ISO.ry) / CELL];
+  };
   // tela do mundo -> mundo
   const wunproject = (sx, sy) => {
     const det = ISO.cx * ISO.ry - ISO.rx * ISO.cy;
-    return { x: ((ISO.ry * sx - ISO.rx * sy) / det) * CELL, y: ((-ISO.cy * sx + ISO.cx * sy) / det) * CELL };
+    const mx = ((ISO.ry * sx - ISO.rx * sy) / det) * CELL, my = ((-ISO.cy * sx + ISO.cx * sy) / det) * CELL;
+    return LV?.M?.vertical ? { x: my, y: LV.W - mx } : { x: mx, y: my };
   };
   // ponto do mundo -> espaço dos efeitos (tela do mundo ÷ K)
   const P = (x, y, h = 0) => {
@@ -3908,7 +3936,14 @@
     const det = ISO.cx * ISO.ry - ISO.rx * ISO.cy;
     return Math.atan2((-ISO.cy * dx + ISO.cx * dy) / det, (ISO.ry * dx - ISO.rx * dy) / det);
   };
-  const groundM = () => [
+  const groundM = () => LV?.M?.vertical ? [
+    (FS * ISO.rx) / CELL,
+    (FS * ISO.ry) / CELL,
+    (-FS * ISO.cx) / CELL,
+    (-FS * ISO.cy) / CELL,
+    (FS * LV.W * ISO.cx) / CELL - cam.x * FS,
+    (FS * LV.W * ISO.cy) / CELL - cam.y * FS,
+  ] : [
     (FS * ISO.cx) / CELL,
     (FS * ISO.cy) / CELL,
     (FS * ISO.rx) / CELL,
@@ -3916,7 +3951,7 @@
     -cam.x * FS,
     -cam.y * FS,
   ];
-  const roadY = (x) => (W_CELLS / 2 + 2.3 * Math.sin((x / CELL) * 0.16 + (LV ? LV.m * 1.7 : 0))) * CELL;
+  const roadY = (x) => (((LV ? LV.W / CELL : W_CELLS) / 2) + 2.3 * Math.sin((x / CELL) * 0.16 + (LV ? LV.m * 1.7 : 0))) * CELL;
   const hash = (a, b) => {
     const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
     return h - Math.floor(h);
@@ -3935,10 +3970,10 @@
   function buildLevel(m) {
     const M = MISSIONS[m],
       Lc = M.L,
-      Wc = W_CELLS;
+      Wc = M.W || W_CELLS;
     let sd = 1000 + m * 77;
     const R = () => (sd = (sd * 9301 + 49297) % 233280) / 233280;
-    LV = { m, L: Lc * CELL, W: Wc * CELL, theme: THEMES[M.theme], objs: [], decor: [], ex: null, M };
+    LV = { m, L: Lc * CELL, W: Wc * CELL, vertical: !!M.vertical, theme: THEMES[M.theme], objs: [], decor: [], ex: null, M };
     const objs = LV.objs;
     const nearRoad = (x, y, pad) => Math.abs(y - roadY(x)) < pad * CELL;
     const free = (x, y, r) => objs.every((o) => Math.hypot(o.x - x, o.y - y) > o.r + r + 4) && x > 4 * CELL;
@@ -4156,7 +4191,7 @@
       const last = camp.m >= MISSIONS.length;
       setTimeout(() => {
         if (last) {
-          showOv(`<h2 class="title" style="font-size:clamp(24px,6vw,42px)">CAMPANHA<br>CONCLUÍDA!</h2><p class="sub">Você destruiu a Fortaleza Zumbi</p>
+          showOv(`<h2 class="title" style="font-size:clamp(24px,6vw,42px)">CAMPANHA<br>CONCLUÍDA!</h2><p class="sub">Você concluiu todas as missões e resgatou a equipe isolada!</p>
  <div class="res"><div>PONTOS<b>${score}</b></div><div>RECORDE<b>${tankBest}</b></div></div>
  <button class="big" data-a="treset">NOVA CAMPANHA</button><button class="alt" data-a="menu">MENU</button>`);
           camp = { m: 0, money: 100, lv: {}, score: 0, acc: accDefault() };
@@ -5785,7 +5820,7 @@
     ctx.fill();
     ctx.fillStyle = "#141a0e";
     ctx.font = "bold 11px 'Press Start 2P',monospace";
-    ctx.fillText("EXTRAÇÃO", sx - 34, top - 10);
+    ctx.fillText(M.rescue ? "RESGATE" : "EXTRAÇÃO", sx - (M.rescue ? 28 : 34), top - 10);
   }
 
   /* ---------- desenho do modo tanque ---------- */
@@ -5811,7 +5846,7 @@
       v0 = Math.floor(Math.min(...cs.map((p) => p.y)) / CELL) - 1,
       v1 = Math.ceil(Math.max(...cs.map((p) => p.y)) / CELL) + 1,
       Lc = LV.L / CELL,
-      Wc = W_CELLS;
+      Wc = LV.W / CELL;
     ctx.setTransform(M[0], M[1], M[2], M[3], M[4], M[5]);
     // Cada quadrado do terreno é desenhado uma única vez e reutilizado ao mover a câmera.
     let tileCache = terrainTiles.get(th);
