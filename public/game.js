@@ -3944,8 +3944,7 @@
   // no próprio projetor isométrico, mantendo a física e as colisões no mesmo espaço lógico.
   const wiso = (x, y) => {
     const dir = LV?.M?.direction;
-    if (dir === "up") { const mx = LV.W - y, my = LV.L - x; return [(mx * ISO.cx + my * ISO.rx) / CELL, (mx * ISO.cy + my * ISO.ry) / CELL]; }
-    if (dir === "left") { const mx = LV.L - x, my = y; return [(mx * ISO.cx + my * ISO.rx) / CELL, (mx * ISO.cy + my * ISO.ry) / CELL]; }
+    if (dir === "up") { const mx = LV.W - y, my = x; return [(mx * ISO.cx + my * ISO.rx) / CELL, (mx * ISO.cy + my * ISO.ry) / CELL]; }
     return [(x * ISO.cx + y * ISO.rx) / CELL, (x * ISO.cy + y * ISO.ry) / CELL];
   };
   // tela do mundo -> mundo
@@ -3953,8 +3952,7 @@
     const det = ISO.cx * ISO.ry - ISO.rx * ISO.cy;
     const mx = ((ISO.ry * sx - ISO.rx * sy) / det) * CELL, my = ((-ISO.cy * sx + ISO.cx * sy) / det) * CELL;
     const dir = LV?.M?.direction;
-    if (dir === "up") return { x: LV.L - my, y: LV.W - mx };
-    if (dir === "left") return { x: LV.L - mx, y: my };
+    if (dir === "up") return { x: my, y: LV.W - mx };
     return { x: mx, y: my };
   };
   // ponto do mundo -> espaço dos efeitos (tela do mundo ÷ K)
@@ -3966,24 +3964,16 @@
     const det = ISO.cx * ISO.ry - ISO.rx * ISO.cy;
     const mx = (ISO.ry * dx - ISO.rx * dy) / det;
     const my = (-ISO.cy * dx + ISO.cx * dy) / det;
-    if (LV?.M?.direction === "up") return Math.atan2(-mx, -my);
-    if (LV?.M?.direction === "left") return Math.atan2(my, -mx);
+    if (LV?.M?.direction === "up") return Math.atan2(-mx, my);
     return Math.atan2(my, mx);
   };
   const groundM = () => LV?.M?.direction === "up" ? [
-    (-FS * ISO.rx) / CELL,
-    (-FS * ISO.ry) / CELL,
-    (-FS * ISO.cx) / CELL,
-    (-FS * ISO.cy) / CELL,
-    (FS * (LV.W * ISO.cx + LV.L * ISO.rx)) / CELL - cam.x * FS,
-    (FS * (LV.W * ISO.cy + LV.L * ISO.ry)) / CELL - cam.y * FS,
-  ] : LV?.M?.direction === "left" ? [
-    (-FS * ISO.cx) / CELL,
-    (-FS * ISO.cy) / CELL,
     (FS * ISO.rx) / CELL,
     (FS * ISO.ry) / CELL,
-    (FS * LV.L * ISO.cx) / CELL - cam.x * FS,
-    (FS * LV.L * ISO.cy) / CELL - cam.y * FS,
+    (-FS * ISO.cx) / CELL,
+    (-FS * ISO.cy) / CELL,
+    (FS * LV.W * ISO.cx) / CELL - cam.x * FS,
+    (FS * LV.W * ISO.cy) / CELL - cam.y * FS,
   ] : [
     (FS * ISO.cx) / CELL,
     (FS * ISO.cy) / CELL,
