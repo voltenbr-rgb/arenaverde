@@ -3339,6 +3339,7 @@
     medio: { n: "Médio", hp: 360, speed: 48, turn: 2.2, L: 29, W: 19, desc: "Equilibrado" },
     pesado: { n: "Pesado", hp: 520, speed: 36, turn: 1.8, L: 32, W: 21, desc: "Muita blindagem, lento" },
     abrams: { n: "M1 Abrams", hp: 620, speed: 44, turn: 2.0, L: 34, W: 22, desc: "Tanque de batalha americano · blindagem pesada e alta mobilidade" },
+    leopard: { n: "Leopard 2", hp: 640, speed: 46, turn: 1.95, L: 36, W: 23, desc: "Tanque alemão · torre angular, sete rodas por lado e blindagem composta" },
     humvee: { n: "Humvee", hp: 310, speed: 68, turn: 3.25, L: 30, W: 18, desc: "Veículo militar leve · muito ágil, rápido e com blindagem reduzida" },
   };
   // melhorias compradas na oficina entre as ondas (valem só na partida)
@@ -3546,7 +3547,19 @@
     // casco
     const hullShape = () => {
       c.beginPath();
-      if (cfg.chassis === "abrams") {
+      if (cfg.chassis === "leopard") {
+        // Casco Leopard 2: nariz frontal longo e inclinado, ombros retos e traseira larga.
+        c.moveTo(-L / 2 + 1, -W / 2 + 3);
+        c.lineTo(-L / 2 + 5.5, -W / 2 + 1.2);
+        c.lineTo(L / 2 - 8, -W / 2 + 1.2);
+        c.lineTo(L / 2 - 2, -W / 2 + 4.2);
+        c.lineTo(L / 2, -W / 2 + 7);
+        c.lineTo(L / 2, W / 2 - 7);
+        c.lineTo(L / 2 - 2, W / 2 - 4.2);
+        c.lineTo(L / 2 - 8, W / 2 - 1.2);
+        c.lineTo(-L / 2 + 5.5, W / 2 - 1.2);
+        c.lineTo(-L / 2 + 1, W / 2 - 3);
+      } else if (cfg.chassis === "abrams") {
         // Casco do Abrams com nariz em cunha, ombros arredondados e traseira suavizada.
         c.moveTo(-L / 2 + 1.8, -W / 2 + 3.2);
         c.quadraticCurveTo(-L / 2 + .2, -W / 2 + 3.2, -L / 2 + .2, -W / 2 + 5.2);
@@ -3611,6 +3624,18 @@
       c.beginPath();
       if (cfg.chassis === "humvee") {
         c.moveTo(-R*1.2,-R*.55); c.lineTo(-R*.7,-R*.78); c.lineTo(R*.85,-R*.7); c.lineTo(R*1.15,-R*.38); c.lineTo(R*1.15,R*.38); c.lineTo(R*.85,R*.7); c.lineTo(-R*.7,R*.78); c.lineTo(-R*1.2,R*.55);
+      } else if (cfg.chassis === "leopard") {
+        // Torre Leopard 2: perfil baixo, frente em cunha e módulos laterais de blindagem.
+        c.moveTo(-R * 1.48, -R * .62);
+        c.lineTo(-R * 1.12, -R * 1.02);
+        c.lineTo(R * .48, -R * 1.02);
+        c.lineTo(R * 1.12, -R * .78);
+        c.lineTo(R * 1.48, -R * .42);
+        c.lineTo(R * 1.48, R * .42);
+        c.lineTo(R * 1.12, R * .78);
+        c.lineTo(R * .48, R * 1.02);
+        c.lineTo(-R * 1.12, R * 1.02);
+        c.lineTo(-R * 1.48, R * .62);
       } else if (cfg.chassis === "abrams") {
         // Torre larga do M1: frente inclinada, laterais com transição curva e traseira larga.
         c.moveTo(-R * 1.48, -R * .58);
@@ -3652,6 +3677,20 @@
     c.strokeStyle = "#11160f"; c.lineWidth = 1.35; turShape(); c.stroke();
     c.strokeStyle = "rgba(220,222,174,.42)"; c.lineWidth = .6;
     c.beginPath(); c.moveTo(-R * .9, -R * .83); c.quadraticCurveTo(-R * .15,-R * 1.02,R * .65,-R * .77); c.stroke();
+    if(cfg.chassis==="leopard"){
+      // Módulos laterais de blindagem e sensores do Leopard 2.
+      c.fillStyle=cm.side;
+      poly([[-R*1.05,-R*.88],[-R*.55,-R*1.12],[R*.28,-R*1.08],[R*.52,-R*.92],[-R*.48,-R*.82]]);
+      poly([[-R*1.05,R*.88],[-R*.55,R*1.12],[R*.28,R*1.08],[R*.52,R*.92],[-R*.48,R*.82]]);
+      c.strokeStyle="rgba(8,12,8,.62)";c.lineWidth=.8;
+      c.beginPath();c.moveTo(-R*1.1,-R*.62);c.lineTo(-R*.78,-R*.92);c.lineTo(R*.34,-R*.9);c.stroke();
+      c.fillStyle="#171d19";c.fillRect(-R*.18,-R*.96,R*.34,R*.22);
+      c.fillStyle="#52645b";c.fillRect(-R*.12,-R*.93,R*.2,R*.12);
+      c.fillStyle="rgba(8,12,8,.42)";
+      for(let k=0;k<5;k++)c.fillRect(R*.58+k*R*.12,-R*.75,.65,R*1.5);
+      c.fillStyle=cm.dark;c.fillRect(-R*1.34,-R*.42,R*.24,R*.84);
+      c.fillStyle="rgba(220,224,190,.48)";c.fillRect(R*.9,-R*.12,R*.05,R*.24);
+    }
     if(cfg.chassis==="abrams"){
       // Facetas de blindagem, filetes de luz e painéis de acesso da torre.
       c.strokeStyle="rgba(8,12,8,.52)";c.lineWidth=.8;
@@ -3669,7 +3708,12 @@
     }
     c.fillStyle = "rgba(229,224,170,.62)"; c.fillRect(R * .88, -R * .22, .8, R * .44);
     // cesta traseira alongada característica da torre do M1 Abrams
-    if (cfg.chassis === "abrams") {
+    if (cfg.chassis === "leopard") {
+      tur(9.5);
+      c.fillStyle=cm.dark;c.fillRect(-R*1.7,-R*.52,R*.42,R*1.04);
+      c.strokeStyle="rgba(190,200,165,.35)";c.lineWidth=.7;c.strokeRect(-R*1.7,-R*.52,R*.42,R*1.04);
+      for(let j=0;j<5;j++){c.fillStyle="#161c17";c.fillRect(-R*1.62+j*R*.075,-R*.43,R*.025,R*.86);}
+    } else if (cfg.chassis === "abrams") {
       tur(9.5);
       c.fillStyle = cm.side;
       c.fillRect(-R * 1.62, -R * 0.48, R * 0.58, R * 0.96);
