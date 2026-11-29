@@ -1,4 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+import { GLTFLoader } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js";
 const $=id=>document.getElementById(id), lobby=$("lobby"), game=$("game");
 function disposeDynamic(obj,disposeMaterials=true){if(!obj)return;obj.traverse?.(node=>{if(node.geometry)node.geometry.dispose();if(disposeMaterials&&node.material){for(const m of Array.isArray(node.material)?node.material:[node.material])m?.dispose?.()}})}
 $("back").onclick=()=>location.href="/";
@@ -162,9 +163,69 @@ function makeTank(color=0x455735){
  box(hull,3.28,.34,1.42,paintLight,0,1.42,2.28,-.34,0,0);box(turret,1.05,.58,1.02,paintDark,0,.12,-1.48);box(turret,1.18,.46,.88,paint,0,.42,-1.68);
  for(const side of [-1,1]){box(turret,.48,.5,1.45,paintLight,side*1.18,.28,.38,0,0,side*-.16);box(hull,.22,.42,4.65,paintDark,side*2.12,.98,-.05);for(let i=0;i<7;i++){const z=-2.2+i*.68;cyl(hull,.34,.34,.18,rubber,side*2.13,.62,z);cyl(hull,.18,.18,.2,steel,side*2.14,.62,z)}}
  for(const side of [-1,1]){box(turret,.12,.1,.22,lamp,side*1.16,.18,1.13);for(let i=0;i<4;i++)sphere(turret,.035,edge,side*.96,.62,-.62+i*.36)}
- return {root,hull,turret,barrel,hp:100,maxHp:100,cool:0,speed:0,turn:0,player:0,alive:true};
+ return {root,hull,turret,barrel,barrelHomeZ:1.62,hp:100,maxHp:100,cool:0,speed:0,turn:0,player:0,alive:true};
 }
-function addTank(player,x,z,color){const t=makeTank(color);t.root.position.set(x,0,z);t.player=player;t.team="blue";scene.add(t.root);tanks.push(t);return t}
+let merkavaTemplate=null;
+function applyMerkavaModel(t){
+ if(!merkavaTemplate||!t||!t.player||t.merkavaModelApplied)return false;
+ const source=merkavaTemplate.clone(true),axis=new THREE.Group();
+ // GLB: X = frente, Y = largura, Z = altura. O jogo usa Y como altura e +Z como frente.
+ const basis=new THREE.Matrix4().set(0,1,0,0,0,1,1,0,0,0,0,0,0,0,0,1);
+ axis.quaternion.setFromRotationMatrix(basis);axis.add(source);axis.updateMatrixWorld(true);
+ const rawBounds=new THREE.Box3().setFromObject(axis),rawSize=rawBounds.getSize(new THREE.Vector3());
+ if(!Number.isFinite(rawSize.z)||rawSize.z<.01)return false;
+ const scale=5.6/rawSize.z;axis.scale.setScalar(scale);axis.position.y=-rawBounds.min.y*scale;axis.updateMatrixWorld(true);
+ const turretNodes=[],barrelNodes=[];
+ source.traverse(node=>{
+  if(!node.isMesh)return;
+  node.castShadow=true;node.receiveShadow=true;
+  const name=(node.name||"").toLowerCase();
+  const isBarrel=/(barrel|muzzle|gun_tube|cannon_tube)/.test(name);
+  const isTurret=/(turret|mantlet|cannon|muzzle|barrel|machine|(^|[_ -])mg([_ -]|$)|hatch|periscope|antenna|sensor|smoke|cupola|rcws)/.test(name);
+  if(isBarrel)barrelNodes.push(node);
+  if(isTurret)turretNodes.push(node);
+ });
+ if(turretNodes.length<2)return false;
+ const turretBounds=new THREE.Box3().makeEmpty(),barrelBounds=new THREE.Box3().makeEmpty();
+ for(const node of turretNodes){node.updateWorldMatrix(true,false);turretBounds.union(new THREE.Box3().setFromObject(node))}
+ for(const node of barrelNodes){node.updateWorldMatrix(true,false);barrelBounds.union(new THREE.Box3().setFromObject(node))}
+ if(turretBounds.isEmpty())return false;
+ const modelRoot=new THREE.Group();modelRoot.add(axis);t.root.add(modelRoot);
+ const tc=turretBounds.getCenter(new THREE.Vector3()),tm=turretBounds.min;
+ const turretPivot=new THREE.Group();turretPivot.position.set(tc.x,tm.y,tc.z);t.root.add(turretPivot);
+ let barrelPivot=null;
+ if(!barrelBounds.isEmpty()){
+  const bc=barrelBounds.getCenter(new THREE.Vector3());
+  barrelPivot=new THREE.Group();
+  barrelPivot.position.set(bc.x-turretPivot.position.x,bc.y-turretPivot.position.y,barrelBounds.min.z-turretPivot.position.z);
+  turretPivot.add(barrelPivot);
+ }
+ t.root.updateMatrixWorld(true);axis.updateMatrixWorld(true);turretPivot.updateMatrixWorld(true);barrelPivot?.updateMatrixWorld(true);
+ for(const node of turretNodes){
+  if(barrelPivot&&barrelNodes.includes(node))barrelPivot.attach(node);
+  else turretPivot.attach(node);
+ }
+ for(const child of t.root.children)if(child!==modelRoot&&child!==turretPivot)child.visible=false;
+ t.turret=turretPivot;
+ if(barrelPivot){t.barrel=barrelPivot;t.barrelHomeZ=barrelPivot.position.z}
+ t.merkavaModelApplied=true;
+ return true;
+}
+function loadMerkavaModel(){
+ const status=$("merkavaStatus");
+ new GLTFLoader().load("/models/merkava_mk4.glb",gltf=>{
+  merkavaTemplate=gltf.scene;
+  merkavaTemplate.traverse(node=>{if(node.isMesh){node.castShadow=true;node.receiveShadow=true}});
+  let applied=0;for(const t of tanks)if(applyMerkavaModel(t))applied++;
+  if(status)status.textContent="MERKAVA 3D CARREGADO · MODELO PRONTO";
+  console.info("[Arena Verde] Merkava GLB carregado",{applied});
+ },undefined,error=>{
+  if(status)status.textContent="Modelo 3D indisponível; tanque reserva ativado.";
+  console.warn("[Arena Verde] Não foi possível carregar /models/merkava_mk4.glb",error);
+ });
+}
+loadMerkavaModel();
+function addTank(player,x,z,color){const t=makeTank(color);t.root.position.set(x,0,z);t.player=player;t.team="blue";scene.add(t.root);tanks.push(t);if(player)applyMerkavaModel(t);return t}
 function buildRoad(){
  const pts=[new THREE.Vector3(0,.045,78),new THREE.Vector3(-4,.045,58),new THREE.Vector3(-8,.045,38),new THREE.Vector3(-5,.045,18),new THREE.Vector3(3,.045,-2),new THREE.Vector3(11,.045,-23),new THREE.Vector3(9,.045,-44),new THREE.Vector3(2,.045,-78)];
  const curve=new THREE.CatmullRomCurve3(pts),segments=180,verts=[],uv=[],idx=[];
@@ -246,7 +307,7 @@ function updateHealthHud(){
 }
 function update(dt){
  elapsed+=dt;updateEngineAudio();
- for(const t of tanks){if(t.recoil>0){t.recoil=Math.max(0,t.recoil-dt*.75);if(t.barrel)t.barrel.position.z=1.62-t.recoil}controls(t,dt)}
+ for(const t of tanks){if(t.recoil>0){t.recoil=Math.max(0,t.recoil-dt*.75);if(t.barrel)t.barrel.position.z=(t.barrelHomeZ??1.62)-t.recoil}controls(t,dt)}
  for(const e of enemies){e.cannonCool=Math.max(0,(e.cannonCool||0)-dt);if(!e.alive)continue;let target=null,best=Infinity;for(const t of tanks){if(!t.alive||t.aiAlly)continue;const dx=t.root.position.x-e.root.position.x,dz=t.root.position.z-e.root.position.z,d=dx*dx+dz*dz;if(d<best){best=d;target=t}}if(!target)continue;const dx=target.root.position.x-e.root.position.x,dz=target.root.position.z-e.root.position.z,dist=Math.sqrt(best),ang=Math.atan2(dx,dz);e.root.rotation.y=THREE.MathUtils.damp(e.root.rotation.y,ang,1.4,dt);e.turret.rotation.y=0;e.speed=THREE.MathUtils.damp(e.speed,dist>12?4:0,2,dt);e.root.position.x+=Math.sin(e.root.rotation.y)*e.speed*dt;e.root.position.z+=Math.cos(e.root.rotation.y)*e.speed*dt;e.cool-=dt;if(e.cool<=0&&dist<34){e.cool=2.1;const dir=new THREE.Vector3(dx,0,dz).normalize(),pos=e.root.position.clone().add(new THREE.Vector3(0,2,0)).addScaledVector(dir,3),mesh=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,.9,6),mat(0xff5544));mesh.position.copy(pos);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);scene.add(mesh);shots.push({mesh,dir,owner:e,team:"red",life:3,speed:44,damage:12})}}
  for(let i=shots.length-1;i>=0;i--){const s=shots[i];s.mesh.position.addScaledVector(s.dir,dt*(s.speed||44));s.life-=dt;let hit=null;for(let n=0;n<tanks.length+enemies.length;n++){const t=n<tanks.length?tanks[n]:enemies[n-tanks.length];if(!t||t===s.owner||!t.alive||t.team===s.team)continue;const dx=s.mesh.position.x-t.root.position.x,dz=s.mesh.position.z-t.root.position.z,dy=s.mesh.position.y-(t.root.position.y+1.2);if(dx*dx+dy*dy+dz*dz<5.76){hit=t;break}}let consumed=false;
  if(hit){hit.hp-=s.damage||(s.owner.ai?12:25);boom(s.mesh.position);sound("explosion");if(hit.player)radioCall("damage");if(hit.hp<=0){if(hit.player)destroyTank(hit);else{hit.alive=false;hit.root.visible=false}if(mode==="death"&&hit.player)$("status").textContent="JOGADOR "+(hit.player===1?2:1)+" VENCEU!";else if(hit.ai){score+=100;$("status").textContent="ALVO DESTRUÍDO · "+score+" PONTOS";radioCall("kill")}else if(mode==="death")$("status").textContent="TANQUE DESTRUÍDO"}consumed=true}
