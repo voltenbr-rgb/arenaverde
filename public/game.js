@@ -3515,7 +3515,7 @@
     // Rodagem aparente: roletes, cubos e elos individuais animados pela fase das esteiras.
     for (const s of [-1, 1]) {
       const ty = s * (W / 2 - tw / 2);
-      const wheelStep = cfg.chassis === "merkava" ? 5.7 : cfg.chassis === "leopard" ? 4.8 : 4.6;
+      const wheelStep = cfg.chassis === "merkava" ? 4.9 : cfg.chassis === "leopard" ? 4.8 : 4.6;
       for (let x = -L / 2 + (cfg.chassis === "merkava" ? 5.2 : 2.5); x <= L / 2 - (cfg.chassis === "merkava" ? 4.5 : 2); x += wheelStep) {
         c.fillStyle = "#080b08"; c.beginPath(); c.arc(x, ty, 1.85, 0, Math.PI * 2); c.fill();
         c.fillStyle = "#69705b"; c.beginPath(); c.arc(x, ty, 1.35, 0, Math.PI * 2); c.fill();
@@ -3550,15 +3550,16 @@
     const hullShape = () => {
       c.beginPath();
       if (cfg.chassis === "merkava") {
-        // Merkava Mk.4: casco muito comprido, motor dianteiro e nariz frontal em cunha.
-        c.moveTo(-L/2+1,-W/2+5);
+        // Merkava Mk.4: casco largo, nariz frontal em cunha e compartimento dianteiro robusto.
+        c.moveTo(-L/2+1,-W/2+5.5);
         c.lineTo(-L/2+5,-W/2+1.5);
-        c.lineTo(L/2-10,-W/2+1.5);
-        c.quadraticCurveTo(L/2-3,-W/2+2,L/2,-W/2+7);
-        c.lineTo(L/2,W/2-7);
-        c.quadraticCurveTo(L/2-3,W/2-2,L/2-10,W/2-1.5);
+        c.lineTo(L/2-13,-W/2+1.5);
+        c.lineTo(L/2-6,-W/2+3);
+        c.lineTo(L/2,-W/2+7);
+        c.lineTo(L/2-2,W/2-6);
+        c.lineTo(L/2-9,W/2-2);
         c.lineTo(-L/2+5,W/2-1.5);
-        c.lineTo(-L/2+1,W/2-5);
+        c.lineTo(-L/2+1,W/2-5.5);
       } else if (cfg.chassis === "leopard") {
         // Casco Leopard 2: nariz frontal longo e inclinado, ombros retos e traseira larga.
         c.moveTo(-L / 2 + 1, -W / 2 + 3);
@@ -3637,17 +3638,22 @@
       if (cfg.chassis === "humvee") {
         c.moveTo(-R*1.2,-R*.55); c.lineTo(-R*.7,-R*.78); c.lineTo(R*.85,-R*.7); c.lineTo(R*1.15,-R*.38); c.lineTo(R*1.15,R*.38); c.lineTo(R*.85,R*.7); c.lineTo(-R*.7,R*.78); c.lineTo(-R*1.2,R*.55);
       } else if (cfg.chassis === "merkava") {
-        // Torre Merkava: frente fortemente inclinada, perfil baixo e traseira elevada.
-        c.moveTo(-R*1.52,-R*.56);
-        c.lineTo(-R*1.12,-R*1.08);
-        c.lineTo(R*.28,-R*1.12);
-        c.lineTo(R*1.12,-R*.82);
-        c.lineTo(R*1.48,-R*.42);
-        c.lineTo(R*1.48,R*.42);
-        c.lineTo(R*1.12,R*.82);
-        c.lineTo(R*.28,R*1.12);
-        c.lineTo(-R*1.12,R*1.08);
-        c.lineTo(-R*1.52,R*.56);
+        // Torre Merkava Mk.4: perfil largo e baixo, mantelete frontal volumoso,
+        // placas angulares modulares e traseira alta para o compartimento protegido.
+        c.moveTo(-R*1.56,-R*.5);
+        c.lineTo(-R*1.2,-R*1.02);
+        c.lineTo(-R*.62,-R*1.18);
+        c.lineTo(R*.42,-R*1.08);
+        c.lineTo(R*1.08,-R*.86);
+        c.lineTo(R*1.48,-R*.48);
+        c.lineTo(R*1.54,-R*.2);
+        c.lineTo(R*1.54,R*.2);
+        c.lineTo(R*1.42,R*.52);
+        c.lineTo(R*1.02,R*.86);
+        c.lineTo(R*.36,R*1.1);
+        c.lineTo(-R*.68,R*1.16);
+        c.lineTo(-R*1.22,R*.96);
+        c.lineTo(-R*1.56,R*.5);
       } else if (cfg.chassis === "leopard") {
         // Torre Leopard 2: perfil baixo, frente em cunha e módulos laterais de blindagem.
         c.moveTo(-R * 1.48, -R * .62);
@@ -3702,21 +3708,36 @@
     c.strokeStyle = "rgba(220,222,174,.42)"; c.lineWidth = .6;
     c.beginPath(); c.moveTo(-R * .9, -R * .83); c.quadraticCurveTo(-R * .15,-R * 1.02,R * .65,-R * .77); c.stroke();
     if(cfg.chassis==="merkava"){
-      // Blindagem modular lateral e escotilhas características do Merkava.
-      c.fillStyle=cm.side;
-      poly([[-R*1.12,-R*.9],[-R*.72,-R*1.18],[R*.62,-R*1.04],[R*1.18,-R*.72],[R*.48,-R*.82]]);
-      poly([[-R*1.12,R*.9],[-R*.72,R*1.18],[R*.62,R*1.04],[R*1.18,R*.72],[R*.48,R*.82]]);
-      c.strokeStyle="rgba(10,12,8,.62)";c.lineWidth=.8;
-      c.beginPath();c.moveTo(-R*1.15,-R*.55);c.lineTo(-R*.82,-R*.96);c.lineTo(R*.56,-R*.9);c.stroke();
-      c.fillStyle="#171b16";c.fillRect(R*.55,-R*.72,R*.34,R*1.44);
-      c.fillStyle="rgba(220,224,190,.45)";c.fillRect(R*1.05,-R*.2,R*.08,R*.4);
-      // Duas estações de metralhadora no teto, cada uma com cano próprio.
+      // Blindagem modular lateral em placas independentes, com recortes e fixadores visíveis.
       for(const side of [-1,1]){
-        tur(12.2);c.fillStyle="#171b16";c.fillRect(-R*.34,side*R*.68-1.45,4.6,2.9);
-        tur(12.8);c.fillStyle="#30352a";c.fillRect(-R*.12,side*R*.68-.48, R*.76,.96);
-        c.fillStyle="#11150f";c.fillRect(R*.58,side*R*.68-.58,R*.16,1.16);
-        c.fillStyle="rgba(220,220,180,.4)";c.fillRect(-R*.2,side*R*.68-.7,.65,1.4);
+        c.fillStyle=cm.side;
+        poly([[-R*1.18,side*R*.82],[-R*.92,side*R*1.12],[-R*.25,side*R*1.18],[R*.48,side*R*1.08],[R*1.12,side*R*.78],[R*.72,side*R*.72],[-R*.62,side*R*.86]]);
+        c.strokeStyle="rgba(8,10,7,.72)";c.lineWidth=.9;
+        c.beginPath();c.moveTo(-R*1.12,side*R*.88);c.lineTo(-R*.84,side*R*1.08);c.lineTo(-R*.2,side*R*1.13);c.lineTo(R*.45,side*R*1.04);c.stroke();
+        for(let k=0;k<4;k++){c.fillStyle="rgba(10,12,8,.7)";c.beginPath();c.arc(-R*.72+k*R*.48,side*R*1.02,.48,0,Math.PI*2);c.fill();}
       }
+      // Mantelete reforçado e placas frontais sobrepostas.
+      c.fillStyle=cm.dark;poly([[R*.82,-R*.48],[R*1.42,-R*.34],[R*1.48,0],[R*1.42,R*.34],[R*.82,R*.48],[R*.62,R*.22],[R*.62,-R*.22]]);
+      c.strokeStyle="rgba(220,220,180,.5)";c.lineWidth=.8;c.beginPath();c.moveTo(R*.92,-R*.42);c.lineTo(R*1.35,-R*.28);c.lineTo(R*1.39,0);c.lineTo(R*1.35,R*.28);c.lineTo(R*.92,R*.42);c.stroke();
+      // Compartimento traseiro elevado e grades de proteção da torre.
+      c.fillStyle=cm.side;poly([[-R*1.5,-R*.48],[-R*1.26,-R*.92],[-R*.8,-R*.98],[-R*.72,-R*.62],[-R*.92,-R*.42]]);
+      c.fillStyle="rgba(8,12,8,.45)";c.fillRect(-R*1.42,-R*.46,R*.52,R*.08);
+      // Duas estações de metralhadora distintas, cada uma com escudo, mira e cano.
+      for(const [mx,my,scale] of [[-R*.34,-R*.68,1],[R*.08,R*.58,.82]]){
+        tur(12.1);c.fillStyle="#171b16";c.fillRect(mx-2.1,my-2.1,5.4,4.2);
+        tur(12.8);c.fillStyle="#45483a";poly([[mx-2.8,my-2],[mx+1.8,my-2.4],[mx+3.1,my+1.8],[mx-2.1,my+2.2]]);
+        c.fillStyle="#161a13";c.fillRect(mx+1.4,my-.65,7.2*scale,1.3);
+        c.fillStyle="#a6a184";c.fillRect(mx+2,my-.52,4.8*scale,.28);
+        c.fillStyle="#10140f";c.fillRect(mx-1.7,my-1.6,.75,1.1);
+      }
+      // Periscópios, escotilhas e sensores no teto.
+      for(const [x,y] of [[-R*.72,-R*.42],[-R*.72,R*.42],[R*.42,-R*.62],[R*.48,R*.62]]){
+        tur(12.25);c.fillStyle="#252b23";c.fillRect(x-1.5,y-1.2,3,2.4);
+        c.fillStyle="#83a59a";c.fillRect(x-.7,y-1,.8,1.1);
+      }
+      // Saia frontal reforçada e grades de ventilação do compartimento dianteiro.
+      tur(8);c.fillStyle="rgba(12,15,11,.62)";c.fillRect(R*1.02,-R*.62,R*.16,R*1.24);
+      for(let k=0;k<5;k++){c.strokeStyle="rgba(205,195,155,.55)";c.lineWidth=.55;c.beginPath();c.moveTo(R*1.05+k*.42,-R*.55);c.lineTo(R*1.05+k*.42,R*.55);c.stroke();}
     }
     if(cfg.chassis==="leopard"){
       // Módulos laterais de blindagem e sensores do Leopard 2.
