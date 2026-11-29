@@ -19,7 +19,6 @@ const SHELL = [
     `/assets/sprites/${k}.png`,
   ]),
   ...["normal", "runner", "armored", "spitter", "boss"].map((k) => `/assets/sprites/z_${k}.png`),
-  ...Array.from({ length: 11 }, (_, i) => `/audio/radio/radio_${String(i + 1).padStart(2, "0")}.mp3`),
 ];
 
 self.addEventListener("install", (e) => {
@@ -55,7 +54,7 @@ self.addEventListener("fetch", (e) => {
           caches.open(V).then((c) => c.put("/", cp));
           return res;
         })
-        .catch(() => caches.match("/")),
+        .catch(() => caches.match(req).then((hit) => hit || caches.match("/"))),
     );
     return;
   }
