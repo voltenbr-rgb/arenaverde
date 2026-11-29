@@ -163,6 +163,8 @@ export class TankRoom {
     this.state.acceptWebSocket(server);
     server.serializeAttachment({ role, ready: false });
     server.send(JSON.stringify({ type: "joined", role }));
+    const peerReady = sockets.some(peer => (peer.deserializeAttachment() || {}).ready);
+    server.send(JSON.stringify({ type: "ready-state", peerReady }));
     for (const peer of sockets) peer.send(JSON.stringify({ type: "peer-joined" }));
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -184,7 +186,7 @@ export class TankRoom {
       for (const peer of all) peer.send(JSON.stringify({ type: "start" }));
       return;
     }
-    if (data.type === "input" || data.type === "snapshot") {
+    if (data.type === "input" || data.type === "snapshot" || data.type === "ended") {
       const payload = JSON.stringify(data);
       for (const peer of peers) peer.send(payload);
     }

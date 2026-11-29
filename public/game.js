@@ -2999,6 +2999,10 @@
       saveCamp();
       tStart();
     } else if (k === "tsetup") showTankPlayers(); else if (k === "t3d") { location.href = "/tank3d.html"; }
+    else if (k === "tonlinehost") createTankRoom();
+    else if (k === "tonlineready") readyTankOnline();
+    else if (k === "tonlinestart") startTankOnline();
+    else if (k === "tonlinecancel") { closeTankRoom(); showTankPlayers(); }
     else if (k === "tplayers") { tankPlayers=+(a.dataset.n||1); if(tankPlayers===2) showTankSelect(1); else showTankSetup();
     } else if (k === "tselect") { const p=+(a.dataset.p||tankSetupPlayer), v=a.dataset.v, g=a.dataset.g||"camo"; if(v){ if(p===1) tcfg[g]=v; else tcfg2[g]=v; showTankSelect(p); return; } if(p===1) showTankSelect(2); else { store.set("tank2",tcfg2); showTankSetup(); }
     } else if (k === "tgo") {
@@ -3342,6 +3346,7 @@
   let tcfg = Object.assign({ camo: "bravo", cannon: "padrao", chassis: "medio" }, store.get("tank") || {});
   let tankBest = +(store.get("tankBest") || 0);
   let tankPlayers = 1, tankSetupPlayer = 1;
+  const tankNet = { ws:null, room:"", role:"", online:false, started:false, selfReady:false, peerReady:false, lastInput:0, lastSnapshot:0, inviteUrl:"" };
   let tcfg2 = Object.assign({ camo: "verde", cannon: "padrao", chassis: "medio" }, store.get("tank2") || {});
   const tkeys = new Set();
   const tin = { joy: null, joy2: null, joyX:0, joyY:0, cannon: false, mg: false, spec: false, smoke: false, moveUp:false, moveDown:false, moveLeft:false, moveRight:false, aimLeft:false, aimRight:false, touch:false, mouse:null };
@@ -4033,6 +4038,7 @@
   function goFullscreen() { requestLandscape(); }
   function tStart() {
     MODE = "tank";
+    if (tankNet.online) { tankPlayers = 2; tankNet.started = true; }
     // Cada missão tem sua própria sequência de rádio; as comunicações voltam na fase seguinte.
     if (radioCurrent) { radioCurrent.pause(); radioCurrent = null; }
     radioQueue = [];
@@ -4102,6 +4108,7 @@
     setTimeout(() => state === "play" && MODE === "tank" && banner(LV.M.intro.toUpperCase(), 3), 2800);
   }
   function tExit() {
+    closeTankRoom();
     T2=null; pad2.lx=pad2.ly=pad2.rx=pad2.ry=0; pad2.cannon=pad2.mg=false;
     engineOff();
     MODE = "def";
@@ -4116,6 +4123,7 @@
   }
   function tEnd(won) {
     if (state !== "play") return;
+    if (tankNet.online && tankNet.role === "host" && tankNet.ws?.readyState === 1) tankNet.ws.send(JSON.stringify({type:"ended",won:!!won}));
     if (won) radioCue("mission-complete");
     state = "over";
     engineOff();
@@ -4173,9 +4181,8 @@
       .join("")}</div></div>`;
   }
   function showTankPlayers() {
-    requestLandscape();
-    state="tplayers";
-    showOv(`<h2 class="title">MODO TANK</h2><p class="sub">Quantos jogadores vão entrar na missão?</p><button class="big" data-a="tplayers" data-n="1">1 JOGADOR</button><button class="big" data-a="tplayers" data-n="2">2 JOGADORES · COOPERATIVO LOCAL</button><button class="alt" data-a="menu">VOLTAR</button>`);
+    requestLandscape(); state="tplayers";
+    showOv(`<h2 class="title">MODO TANQUE</h2><p class="sub">Escolha como deseja entrar na missão</p><button class="big" data-a="tplayers" data-n="1">1 JOGADOR · SOLO</button><button class="big" data-a="tplayers" data-n="2">2 JOGADORES · COOPERATIVO LOCAL</button><button class="big" data-a="tonlinehost">🔗 CRIAR SALA ONLINE · CONVIDAR POR LINK</button><button class="alt" data-a="menu">VOLTAR</button>`);
   }
   function showTankSelect(player) {
     tankSetupPlayer=player; state="tselect"; const cfg=player===1?tcfg:tcfg2;
@@ -4805,8 +4812,60 @@
   }
 
   /* ---------- controle de videogame (Gamepad API, PS4 genérico) ---------- */
-  const pad2 = { lx:0, ly:0, rx:0, ry:0, cannon:false, mg:false, id:"" };
+  const pad2 = { lx:0, ly:0, rx:0, ry:0, cannon:false, mg:false, spec:false, smoke:false, remoteTur:null, id:"" };
   let T2 = null;
+
+  // Salas online para o Modo Tanque com câmera superior.
+  function tankRoomSocket(room) {
+    const proto=location.protocol==="https:"?"wss:":"ws:", ws=new WebSocket(`${proto}//${location.host}/api/tank-room/${room}`);
+    tankNet.ws=ws;tankNet.room=room;tankNet.online=true;
+    ws.onmessage=(event)=>{let m;try{m=JSON.parse(event.data)}catch{return}
+      if(m.type==="joined"){tankNet.role=m.role;if(m.role==="host")tankNet.inviteUrl=location.origin+location.pathname+"?tankRoom="+room;showOnlineLobby(m.role==="host"?"Sala criada. Compartilhe o link com seu parceiro.":"Você entrou na sala. Aguarde o anfitrião.");}
+      else if(m.type==="peer-joined")showOnlineLobby("O outro jogador entrou. Os dois precisam confirmar presença.");
+      else if(m.type==="ready-state"){tankNet.peerReady=!!m.peerReady;showOnlineLobby(tankNet.peerReady?"Os dois jogadores estão prontos.":"Aguardando o outro jogador ficar pronto.");}
+      else if(m.type==="start"&&tankNet.role==="guest"){tankPlayers=2;tankNet.started=true;tStart();}
+      else if(m.type==="input"&&tankNet.role==="host"){const v=m.value||{};pad2.lx=Number(v.turn)||0;pad2.ly=-(Number(v.forward)||0);pad2.remoteTur=Number.isFinite(v.aimAngle)?v.aimAngle:null;pad2.rx=pad2.ry=0;pad2.cannon=!!v.cannon;pad2.mg=!!v.mg;pad2.spec=!!v.spec;pad2.smoke=!!v.smoke;if(SPECIALS.includes(v.specSel)&&acc[v.specSel]?.own)specSel2=v.specSel;}
+      else if(m.type==="snapshot"&&tankNet.role==="guest")applyTankSnapshot(m.value);
+      else if(m.type==="ended"&&tankNet.role==="guest"&&state==="play")tEnd(!!m.won);
+      else if(m.type==="peer-left"){tankNet.peerReady=false;pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.remoteTur=null;pad2.cannon=pad2.mg=pad2.spec=pad2.smoke=false;if(state!=="play")showOnlineLobby("O outro jogador saiu da sala.");else banner("JOGADOR DESCONECTADO",2.5);}
+    };
+    ws.onclose=()=>{if(tankNet.ws===ws){tankNet.ws=null;if(tankNet.online&&state!=="menu")banner("CONEXÃO ONLINE ENCERRADA",2.5);}};
+    ws.onerror=()=>{if(state!=="play")showOnlineLobby("Falha ao conectar. O servidor online precisa estar publicado.");};
+  }
+  function showOnlineLobby(message){
+    state="tonline";const host=tankNet.role==="host",ready=tankNet.selfReady;
+    showOv(`<h2 class="title">COOPERATIVO ONLINE</h2><p class="sub">${message||"Conectando..."}</p>
+    ${host?`<label class="hint">LINK PARA CONVIDAR</label><input id="tankInviteField" readonly value="${tankNet.inviteUrl}" style="width:100%;padding:12px;background:#11190e;color:#d9ff9b;border:1px solid #6a8b3d;border-radius:8px">`:'<p class="hint">Você entrou como JOGADOR 2. Aguarde o anfitrião iniciar.</p>'}
+    <p class="hint">JOGADOR 1: ${host?(ready?"PRONTO":"AGUARDANDO"):(tankNet.peerReady?"PRONTO":"AGUARDANDO")}<br>JOGADOR 2: ${host?(tankNet.peerReady?"PRONTO":"AGUARDANDO"):(ready?"PRONTO":"AGUARDANDO")}</p>
+    ${host?'<button class="alt" id="copyTankInvite">COPIAR LINK</button>':""}
+    <button class="big" data-a="tonlineready">${ready?"VOCÊ ESTÁ PRONTO ✓":"ESTOU PRONTO"}</button>
+    ${host?`<button class="big" data-a="tonlinestart" ${ready&&tankNet.peerReady?"":"disabled"}>INICIAR MISSÃO ▶</button>`:""}
+    <button class="alt" data-a="tonlinecancel">CANCELAR</button>`);
+    const b=$("copyTankInvite");if(b)b.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(tankNet.inviteUrl);b.textContent="LINK COPIADO ✓";}catch{const f=$("tankInviteField");f?.select();document.execCommand("copy");b.textContent="LINK COPIADO ✓";}});
+  }
+  function createTankRoom(){if(!("WebSocket"in window)){banner("NAVEGADOR SEM SUPORTE ONLINE",2);return;}closeTankRoom();const bytes=new Uint8Array(8);crypto.getRandomValues(bytes);const room=[...bytes].map(v=>v.toString(16).padStart(2,"0")).join("");tankNet.selfReady=tankNet.peerReady=tankNet.started=false;showOnlineLobby("Criando sala...");tankRoomSocket(room);}
+  function joinTankRoom(room){if(!room||!/^[a-zA-Z0-9_-]{6,32}$/.test(room))return;closeTankRoom();tankNet.selfReady=tankNet.peerReady=tankNet.started=false;showOnlineLobby("Entrando na sala...");tankRoomSocket(room);}
+  function closeTankRoom(){const ws=tankNet.ws;tankNet.ws=null;tankNet.online=false;tankNet.started=false;tankNet.role="";tankNet.room="";tankNet.selfReady=tankNet.peerReady=false;if(ws&&ws.readyState<2)try{ws.close()}catch{}pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.remoteTur=null;pad2.cannon=pad2.mg=pad2.spec=pad2.smoke=false;}
+  function readyTankOnline(){if(!tankNet.ws||tankNet.ws.readyState!==1)return;tankNet.selfReady=true;tankNet.ws.send(JSON.stringify({type:"ready",ready:true}));showOnlineLobby("Prontidão enviada. Aguardando o parceiro.");}
+  function startTankOnline(){if(tankNet.role!=="host"||!tankNet.selfReady||!tankNet.peerReady||!tankNet.ws||tankNet.ws.readyState!==1)return;tankNet.ws.send(JSON.stringify({type:"start-request"}));tankPlayers=2;tStart();}
+  function sendTankInput(){const ws=tankNet.ws,now=performance.now();if(!ws||ws.readyState!==1||now-tankNet.lastInput<55)return;tankNet.lastInput=now;
+    let forward=(tkeys.has("w")?1:0)-(tkeys.has("s")?1:0),turn=(tkeys.has("d")?1:0)-(tkeys.has("a")?1:0);
+    if(mobileTouch&&Math.hypot(tin.joyX,tin.joyY)>.08){forward=-tin.joyY;turn=tin.joyX;}
+    else if(tin.moveUp||tin.moveDown||tin.moveLeft||tin.moveRight){forward=(tin.moveUp?1:0)-(tin.moveDown?1:0);turn=(tin.moveRight?1:0)-(tin.moveLeft?1:0);}
+    else if(pad.lx||pad.ly){forward=Math.abs(pad.ly)>.2?-pad.ly:0;turn=Math.abs(pad.lx)>.2?pad.lx:0;}
+    const turretTurn=(tin.aimRight?1:0)-(tin.aimLeft?1:0)+(tkeys.has("arrowright")?1:0)-(tkeys.has("arrowleft")?1:0);
+    let aimAngle=T2?T2.tur:0;if(tin.mouse&&T2)aimAngle=Math.atan2(tin.mouse.y-T2.y,tin.mouse.x-T2.x);else if(Math.hypot(pad.rx,pad.ry)>.3)aimAngle=screenToGroundDir(pad.rx,pad.ry);else aimAngle+=turretTurn*.14;
+    ws.send(JSON.stringify({type:"input",value:{forward,turn,aimAngle,cannon:!!(tin.cannon||pad.cannon||tkeys.has(" ")),mg:!!(tin.mg||pad.mg||tkeys.has("shift")),spec:!!(tin.spec||pad.spec||tkeys.has("e")),smoke:!!(tin.smoke||pad.smoke||tkeys.has("q")),specSel:specSel2}}));
+  }
+  function sendTankSnapshot(){const ws=tankNet.ws,now=performance.now();if(!ws||ws.readyState!==1||now-tankNet.lastSnapshot<90)return;tankNet.lastSnapshot=now;
+    const value={T,T2,LV,tz,tSoldiers,soldierCharges,tp,zp,tcorpse,tdrops,tdec,tmines,clouds,acc,accCd,accCd2,specSel,specSel2,money,score,kills,wave,waveState,cam,camp,tcfg,tcfg2};
+    try{ws.send(JSON.stringify({type:"snapshot",value}));}catch{}
+  }
+  function applyTankSnapshot(v){if(!v||!v.T||!v.T2||!v.LV)return;T=v.T;T2=v.T2;LV=v.LV;tz=v.tz||[];tSoldiers=v.tSoldiers||[];soldierCharges=v.soldierCharges||0;tp=v.tp||[];zp=v.zp||[];tcorpse=v.tcorpse||[];tdrops=v.tdrops||[];tdec=v.tdec||[];tmines=v.tmines||[];clouds=v.clouds||[];
+    if(v.acc)acc=v.acc;if(v.accCd)accCd=v.accCd;if(v.accCd2)accCd2=v.accCd2;if(v.specSel)specSel=v.specSel;if(v.specSel2)specSel2=v.specSel2;
+    if(Number.isFinite(v.money))money=v.money;if(Number.isFinite(v.score))score=v.score;if(Number.isFinite(v.kills))kills=v.kills;if(Number.isFinite(v.wave))wave=v.wave;
+    if(v.waveState)waveState=v.waveState;if(v.cam){cam.x=v.cam.x;cam.y=v.cam.y;}if(v.camp)camp=v.camp;if(v.tcfg)tcfg=v.tcfg;if(v.tcfg2)tcfg2=v.tcfg2;state="play";
+  }
   const pad = {
     lx: 0,
     ly: 0,
@@ -4833,9 +4892,9 @@
     try {
       const allPads = [...(navigator.getGamepads ? navigator.getGamepads() : [])];
       gp = allPads.find((g) => g && g.connected && g.axes.length >= 2);
-      const gp2 = tankPlayers === 2 ? gp : allPads.filter((g) => g && g.connected && g.axes.length >= 2).find((g) => g.index !== (gp && gp.index));
-      if (tankPlayers === 2) gp = null;
-      if (gp2) { const dz2=v=>Math.abs(v)<.18?0:v, b2=i=>!!(gp2.buttons[i]&&(gp2.buttons[i].pressed||gp2.buttons[i].value>.4)), edge2=i=>b2(i)&&!pad2.prev[i]; pad2.lx=dz2(gp2.axes[0]||0);pad2.ly=dz2(gp2.axes[1]||0);pad2.rx=dz2(gp2.axes[2]||0);pad2.ry=dz2((gp2.mapping==="standard"?gp2.axes[3]:gp2.axes.length>5?gp2.axes[5]:gp2.axes[3])||0);pad2.cannon=b2(7);pad2.mg=b2(5);pad2.spec=edge2(4);pad2.smoke=b2(6);if(edge2(14))cycleSpec(-1,2);if(edge2(15))cycleSpec(1,2);pad2.id=gp2.id; if(state==="tselect" && tankSetupPlayer===2){const keys=Object.keys(CAMO),i=keys.indexOf(tcfg2.camo);if(edge2(14))tcfg2.camo=keys[(i+keys.length-1)%keys.length];if(edge2(15))tcfg2.camo=keys[(i+1)%keys.length];if(edge2(0)){store.set("tank2",tcfg2);showTankSetup();}} pad2.prev=gp2.buttons.map((_,i)=>b2(i)); } else {pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.cannon=pad2.mg=false;pad2.id="";}
+      const gp2 = tankNet.online ? null : tankPlayers === 2 ? gp : allPads.filter((g) => g && g.connected && g.axes.length >= 2).find((g) => g.index !== (gp && gp.index));
+      if (tankPlayers === 2 && !tankNet.online) gp = null;
+      if (gp2) { const dz2=v=>Math.abs(v)<.18?0:v, b2=i=>!!(gp2.buttons[i]&&(gp2.buttons[i].pressed||gp2.buttons[i].value>.4)), edge2=i=>b2(i)&&!pad2.prev[i]; pad2.lx=dz2(gp2.axes[0]||0);pad2.ly=dz2(gp2.axes[1]||0);pad2.rx=dz2(gp2.axes[2]||0);pad2.ry=dz2((gp2.mapping==="standard"?gp2.axes[3]:gp2.axes.length>5?gp2.axes[5]:gp2.axes[3])||0);pad2.cannon=b2(7);pad2.mg=b2(5);pad2.spec=edge2(4);pad2.smoke=b2(6);if(edge2(14))cycleSpec(-1,2);if(edge2(15))cycleSpec(1,2);pad2.id=gp2.id; if(state==="tselect" && tankSetupPlayer===2){const keys=Object.keys(CAMO),i=keys.indexOf(tcfg2.camo);if(edge2(14))tcfg2.camo=keys[(i+keys.length-1)%keys.length];if(edge2(15))tcfg2.camo=keys[(i+1)%keys.length];if(edge2(0)){store.set("tank2",tcfg2);showTankSetup();}} pad2.prev=gp2.buttons.map((_,i)=>b2(i)); } else if (!(tankNet.online && tankNet.role === "host")) {pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.cannon=pad2.mg=pad2.spec=pad2.smoke=false;pad2.remoteTur=null;pad2.id="";}
     } catch (e) {}
     if (!gp) {
       pad.lx = pad.ly = pad.rx = pad.ry = 0;
@@ -4891,7 +4950,7 @@
       const nx2=T2.x+Math.cos(T2.ang)*T2.vel*dt, ny2=T2.y+Math.sin(T2.ang)*T2.vel*dt;
       if(!blocked(nx2,T2.y,11,false))T2.x=nx2; if(!blocked(T2.x,ny2,11,false))T2.y=ny2;
       T2.phase+=T2.vel*dt*.8+Math.abs(r2)*dt*10;
-      if(Math.hypot(pad2.rx,pad2.ry)>.28)T2.tur=turnTo(T2.tur,screenToGroundDir(pad2.rx,pad2.ry),4.5*dt);
+      if (Number.isFinite(pad2.remoteTur)) T2.tur=turnTo(T2.tur,pad2.remoteTur,4.5*dt); else if(Math.hypot(pad2.rx,pad2.ry)>.28)T2.tur=turnTo(T2.tur,screenToGroundDir(pad2.rx,pad2.ry),4.5*dt);
       T2.cd-=dt;T2.mgCd-=dt;T2.fl=Math.max(0,T2.fl-dt); const c2=CANNON[tcfg2.cannon];
       if(pad2.cannon&&T2.cd<=0){const dx2=Math.cos(T2.tur),dy2=Math.sin(T2.tur),xx=T2.x+dx2*(c2.len+18),yy=T2.y+dy2*(c2.len+18);tp.push({k:"shell",x:xx,y:yy,h:9.8,vx:dx2*c2.speed,vy:dy2*c2.speed,life:c2.range/c2.speed,dmg:st2.dmg,splash:c2.splash,bk:c2.k,owner:2});T2.cd=st2.reload;sfx("cannon");}
       T2.mgRest = Math.max(0, (T2.mgRest || 0) - dt);
@@ -5291,7 +5350,8 @@
       }
     }
     // --- câmera segue o tanque, olhando um pouco para a frente
-    const fx=T2&&T2.hp>0?(T.x+T2.x)/2:T.x, fy=T2&&T2.hp>0?(T.y+T2.y)/2:T.y;
+    const cameraTank=tankNet.online?(tankNet.role==="guest"&&T2?T2:T):(T2&&T2.hp>0?null:T);
+    const fx=cameraTank?(cameraTank.x+Math.cos(cameraTank.tur)*25):(T2&&T2.hp>0?(T.x+T2.x)/2:T.x), fy=cameraTank?(cameraTank.y+Math.sin(cameraTank.tur)*25):(T2&&T2.hp>0?(T.y+T2.y)/2:T.y);
     const [sx, sy] = wiso(fx + Math.cos(T.tur) * 25, fy + Math.sin(T.tur) * 25);
     cam.x += (sx - VIEW.w * 0.5 - cam.x) * Math.min(1, dt * 3);
     cam.y += (sy - VIEW.h * 0.55 - cam.y) * Math.min(1, dt * 3);
@@ -5883,7 +5943,7 @@
     ctx.fillRect(22, 58, 190 * f, 10);
     ctx.fillStyle = "#e6eed2";
     ctx.fillText(`P1 ${Math.ceil(f * 100)}%`, 220, 68);
-    if (!mobileTouch) {
+    if (!mobileTouch || tankNet.online) {
       ctx.fillStyle = "#000"; ctx.fillRect(22, 76, 190, 7);
       ctx.fillStyle = f2 > .5 ? "#59b9ff" : f2 > .25 ? "#f2c230" : "#e0533a";
       ctx.fillRect(22, 76, 190 * f2, 7);
@@ -5938,14 +5998,16 @@
   }
   function tUI() {
     if (!T || !LV) return;
-    const sl = mobileTouch ? `🚀 ${ACC[specSel].n.toUpperCase()} x${acc[specSel].ammo}` : `${ACC[specSel].n.toUpperCase()} · E / L1 · ${acc[specSel].own ? "x" + acc[specSel].ammo : "NÃO COLETADO"}`,
+    const localTank = tankNet.online && tankNet.role === "guest" && T2 ? T2 : T;
+    const localSpec = tankNet.online && tankNet.role === "guest" ? specSel2 : specSel;
+    const sl = mobileTouch ? `🚀 ${ACC[localSpec].n.toUpperCase()} x${acc[localSpec].ammo}` : `${ACC[localSpec].n.toUpperCase()} · E / L1 · ${acc[localSpec].own ? "x" + acc[localSpec].ammo : "NÃO COLETADO"}`,
       fl = mobileTouch ? `☁ FUMAÇA x${acc.smoke.ammo}` : `FUMAÇA · Q / L2 ${acc.smoke.own ? "x" + acc.smoke.ammo : ""}`;
     if ($("tbSpec").textContent !== sl) $("tbSpec").textContent = sl;
     if ($("tbSmoke").textContent !== fl) $("tbSmoke").textContent = fl;
     const soldierButton = $("tbSoldiers");
     if (soldierButton) { const small = soldierButton.querySelector("small"), label = `SOLDADOS ${soldierCharges} · ${tSoldiers.length}/2`; if (small && small.textContent !== label) small.textContent = label; soldierButton.classList.toggle("soldier-ready", soldierCharges > 0); }
     const mgSmall = $("tbMG")?.querySelector("small");
-    if (mgSmall) mgSmall.textContent = T.mgRest > 0 ? `RECARGA ${T.mgRest.toFixed(0)}s` : `${tin.mg || pad.mg || tkeys.has("shift") ? "DISPARO" : "PRONTO"} ${T.mgTimeLeft.toFixed(0)}s`;
+    if (mgSmall) mgSmall.textContent = localTank.mgRest > 0 ? `RECARGA ${localTank.mgRest.toFixed(0)}s` : `${tin.mg || pad.mg || tkeys.has("shift") ? "DISPARO" : "PRONTO"} ${localTank.mgTimeLeft.toFixed(0)}s`;
     const boss = tz.find((z) => z.d.big && !z.dead);
     if (boss) $("bossfill").style.width = Math.max(0, (boss.hp / boss.max) * 100) + "%";
     else if (!$("bossbar").hidden) $("bossbar").hidden = true;
@@ -5975,7 +6037,7 @@
     if (!TANK_KEYS.has(k)) return false;
     e.preventDefault();
     if (down) {
-      if (k === "tab" && !e.repeat) cycleSpec(1);
+      if (k === "tab" && !e.repeat) cycleSpec(1, tankNet.online && tankNet.role === "guest" ? 2 : 1);
       if (k === "c" && !e.repeat && T) { T.centering = true; tin.mouse = null; }
       tkeys.add(k);
       tin.touch = false;
@@ -6049,7 +6111,7 @@
       specSel = ammoTypes[(i + 1 + ammoTypes.length) % ammoTypes.length];
       sfx("reload");
       banner(`MUNIÇÃO: ${ACC[specSel].n.toUpperCase()} x${acc[specSel].ammo}`, 1.1);
-    } else cycleSpec(1);
+    } else cycleSpec(1, tankNet.online && tankNet.role === "guest" ? 2 : 1);
   });
   // Multi-touch: cada polegar mantém seu próprio pointerId.
   const moveStick=$("moveStick");
@@ -6173,7 +6235,9 @@
       slowT -= rdt;
       dt *= 0.3;
     }
-    if (state === "play") for (let i = 0; i < spd; i++) MODE === "tank" ? tUpdate(dt) : update(dt);
+    if (state === "play") for (let i = 0; i < spd; i++) { if (MODE === "tank" && tankNet.online && tankNet.role === "guest") sendTankInput(); else MODE === "tank" ? tUpdate(dt) : update(dt); }
+    if (MODE === "tank" && tankNet.online && tankNet.role === "host" && state === "play" && now - tankNet.lastSnapshot > 90) sendTankSnapshot();
+    if (MODE === "tank" && tankNet.online && tankNet.role === "guest" && T2) { const [gx,gy]=wiso(T2.x+Math.cos(T2.tur)*25,T2.y+Math.sin(T2.tur)*25); cam.x+=(gx-VIEW.w*.5-cam.x)*Math.min(1,dt*5); cam.y+=(gy-VIEW.h*.55-cam.y)*Math.min(1,dt*5); }
     if (state !== "pause") for (let i = 0; i < (state === "play" ? spd : 1); i++) stepFx(dt);
     trauma = Math.max(0, trauma - rdt * 1.3);
     flashA = Math.max(0, flashA - rdt * 2.2);
@@ -6206,6 +6270,8 @@
   state = "menu";
   $("banner").classList.remove("show");
   showMenu();
+  const invitedRoom = new URLSearchParams(location.search).get("tankRoom");
+  if (invitedRoom) setTimeout(() => joinTankRoom(invitedRoom), 250);
   requestAnimationFrame(frame);
   syncFromServer();
   var reloaded = false; // recarrega uma vez quando uma versão nova do app assume
