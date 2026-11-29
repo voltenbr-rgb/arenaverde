@@ -4855,10 +4855,10 @@
     else if(pad.lx||pad.ly){forward=Math.abs(pad.ly)>.2?-pad.ly:0;turn=Math.abs(pad.lx)>.2?pad.lx:0;}
     const turretTurn=(tin.aimRight?1:0)-(tin.aimLeft?1:0)+(tkeys.has("arrowright")?1:0)-(tkeys.has("arrowleft")?1:0);
     let aimAngle=T2?T2.tur:0;if(tin.mouse&&T2)aimAngle=Math.atan2(tin.mouse.y-T2.y,tin.mouse.x-T2.x);else if(Math.hypot(pad.rx,pad.ry)>.3)aimAngle=screenToGroundDir(pad.rx,pad.ry);else aimAngle+=turretTurn*.14;
-    ws.send(JSON.stringify({type:"input",value:{forward,turn,aimAngle,cannon:!!(tin.cannon||pad.cannon||tkeys.has(" ")),mg:!!(tin.mg||pad.mg||tkeys.has("shift")),spec:!!(tin.spec||pad.spec||tkeys.has("e")),smoke:!!(tin.smoke||pad.smoke||tkeys.has("q")),specSel:specSel2}}));
+    try{ws.send(JSON.stringify({type:"input",value:{forward,turn,aimAngle,cannon:!!(tin.cannon||pad.cannon||tkeys.has(" ")),mg:!!(tin.mg||pad.mg||tkeys.has("shift")),spec:!!(tin.spec||pad.spec||tkeys.has("e")),smoke:!!(tin.smoke||pad.smoke||tkeys.has("q")),specSel:specSel2}}));}catch{}
   }
-  function sendTankSnapshot(){const ws=tankNet.ws,now=performance.now();if(!ws||ws.readyState!==1||now-tankNet.lastSnapshot<170||ws.bufferedAmount>180000)return;tankNet.lastSnapshot=now;
-    const value={T,T2,LV:now-tankNet.lastLevelSnapshot>900?(tankNet.lastLevelSnapshot=now,LV):undefined,tz,tSoldiers,soldierCharges,tp,zp,tcorpse,tdrops,tdec,tmines,clouds,acc,accCd,accCd2,specSel,specSel2,money,score,kills,wave,waveState,camp,tcfg,tcfg2};
+  function sendTankSnapshot(){const ws=tankNet.ws,now=performance.now();if(!ws||ws.readyState!==1||now-tankNet.lastSnapshot<220||ws.bufferedAmount>90000)return;tankNet.lastSnapshot=now;
+    const value={T,T2,LV:now-tankNet.lastLevelSnapshot>1800?(tankNet.lastLevelSnapshot=now,LV):undefined,tz,tSoldiers,soldierCharges,tp,zp,tcorpse,tdrops,tdec,tmines,clouds,acc,accCd,accCd2,specSel,specSel2,money,score,kills,wave,waveState,camp,tcfg,tcfg2};
     try{ws.send(JSON.stringify({type:"snapshot",value}));}catch{}
   }
   function applyTankSnapshot(v){if(!v||!v.T||!v.T2)return;T=v.T;T2=v.T2;if(v.LV)LV=v.LV;if(!LV)return;tz=v.tz||[];tSoldiers=v.tSoldiers||[];soldierCharges=v.soldierCharges||0;tp=v.tp||[];zp=v.zp||[];tcorpse=v.tcorpse||[];tdrops=v.tdrops||[];tdec=v.tdec||[];tmines=v.tmines||[];clouds=v.clouds||[];
@@ -6280,7 +6280,9 @@
     requestAnimationFrame(frame);
   }
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && state === "play") {
+    // Em uma sala online, uma troca momentânea de foco/orientação do celular
+    // não pode pausar apenas um dos participantes e congelar o cooperativo.
+    if (document.hidden && state === "play" && !tankNet.online) {
       state = "pause";
       showPause();
     }
