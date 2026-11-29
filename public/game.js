@@ -580,6 +580,9 @@
   let profile = store.get("player"); // { nome, apelido, id, token }
   let progress = store.get("progress"); // { wave_atual, moedas, pontuacao, squad }
   const unlocked = new Set(store.get("unlocked") || []);
+  // MODO DE TESTE: liberar todas as cartas sem conceder moedas ou alterar preços.
+  for (const k of ALL) if (!BASE_CARDS.includes(k)) unlocked.add(k);
+  store.set("unlocked", [...unlocked]);
   const isUnlocked = (k) => BASE_CARDS.includes(k) || unlocked.has(k);
   let ORDER = BASE_CARDS.slice();
   {
