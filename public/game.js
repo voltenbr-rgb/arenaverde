@@ -3964,7 +3964,11 @@
   };
   const screenToGroundDir = (dx, dy) => {
     const det = ISO.cx * ISO.ry - ISO.rx * ISO.cy;
-    return Math.atan2((-ISO.cy * dx + ISO.cx * dy) / det, (ISO.ry * dx - ISO.rx * dy) / det);
+    const mx = (ISO.ry * dx - ISO.rx * dy) / det;
+    const my = (-ISO.cy * dx + ISO.cx * dy) / det;
+    if (LV?.M?.direction === "up") return Math.atan2(-mx, -my);
+    if (LV?.M?.direction === "left") return Math.atan2(my, -mx);
+    return Math.atan2(my, mx);
   };
   const groundM = () => LV?.M?.direction === "up" ? [
     (-FS * ISO.rx) / CELL,
