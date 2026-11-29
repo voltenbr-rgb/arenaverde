@@ -1395,3 +1395,6 @@ html.mobile-controls body.tank #stage{
 }
 
 /* Entrada do novo protótipo 3D no menu principal */
+
+/* No Modo Sala, espectadores acompanham a batalha sem controles de pilotagem. */
+body.tank-spectator #tctl, body.tank-spectator #tpause, body.tank-spectator #tkeys { display:none !important; }
