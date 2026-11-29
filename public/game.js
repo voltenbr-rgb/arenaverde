@@ -3340,6 +3340,7 @@
     pesado: { n: "Pesado", hp: 520, speed: 36, turn: 1.8, L: 32, W: 21, desc: "Muita blindagem, lento" },
     abrams: { n: "M1 Abrams", hp: 620, speed: 44, turn: 2.0, L: 34, W: 22, desc: "Tanque de batalha americano · blindagem pesada e alta mobilidade" },
     leopard: { n: "Leopard 2", hp: 640, speed: 46, turn: 1.95, L: 36, W: 23, desc: "Tanque alemão · torre angular, sete rodas por lado e blindagem composta" },
+    merkava: { n: "Merkava Mk.4", hp: 820, speed: 33, turn: 1.62, L: 40, W: 25, desc: "Tanque israelense superpesado · blindagem reforçada, canhão de alto impacto e duas metralhadoras" },
     humvee: { n: "Humvee", hp: 310, speed: 68, turn: 3.25, L: 30, W: 18, desc: "Veículo militar leve · muito ágil, rápido e com blindagem reduzida" },
   };
   // melhorias compradas na oficina entre as ondas (valem só na partida)
@@ -3514,7 +3515,8 @@
     // Rodagem aparente: roletes, cubos e elos individuais animados pela fase das esteiras.
     for (const s of [-1, 1]) {
       const ty = s * (W / 2 - tw / 2);
-      for (let x = -L / 2 + 2.5; x <= L / 2 - 2; x += 4.6) {
+      const wheelStep = cfg.chassis === "merkava" ? 5.7 : cfg.chassis === "leopard" ? 4.8 : 4.6;
+      for (let x = -L / 2 + (cfg.chassis === "merkava" ? 5.2 : 2.5); x <= L / 2 - (cfg.chassis === "merkava" ? 4.5 : 2); x += wheelStep) {
         c.fillStyle = "#080b08"; c.beginPath(); c.arc(x, ty, 1.85, 0, Math.PI * 2); c.fill();
         c.fillStyle = "#69705b"; c.beginPath(); c.arc(x, ty, 1.35, 0, Math.PI * 2); c.fill();
         c.fillStyle = "#252c22"; c.beginPath(); c.arc(x, ty, 0.62, 0, Math.PI * 2); c.fill();
@@ -3547,7 +3549,17 @@
     // casco
     const hullShape = () => {
       c.beginPath();
-      if (cfg.chassis === "leopard") {
+      if (cfg.chassis === "merkava") {
+        // Merkava Mk.4: casco muito comprido, motor dianteiro e nariz frontal em cunha.
+        c.moveTo(-L/2+1,-W/2+5);
+        c.lineTo(-L/2+5,-W/2+1.5);
+        c.lineTo(L/2-10,-W/2+1.5);
+        c.quadraticCurveTo(L/2-3,-W/2+2,L/2,-W/2+7);
+        c.lineTo(L/2,W/2-7);
+        c.quadraticCurveTo(L/2-3,W/2-2,L/2-10,W/2-1.5);
+        c.lineTo(-L/2+5,W/2-1.5);
+        c.lineTo(-L/2+1,W/2-5);
+      } else if (cfg.chassis === "leopard") {
         // Casco Leopard 2: nariz frontal longo e inclinado, ombros retos e traseira larga.
         c.moveTo(-L / 2 + 1, -W / 2 + 3);
         c.lineTo(-L / 2 + 5.5, -W / 2 + 1.2);
@@ -3624,6 +3636,18 @@
       c.beginPath();
       if (cfg.chassis === "humvee") {
         c.moveTo(-R*1.2,-R*.55); c.lineTo(-R*.7,-R*.78); c.lineTo(R*.85,-R*.7); c.lineTo(R*1.15,-R*.38); c.lineTo(R*1.15,R*.38); c.lineTo(R*.85,R*.7); c.lineTo(-R*.7,R*.78); c.lineTo(-R*1.2,R*.55);
+      } else if (cfg.chassis === "merkava") {
+        // Torre Merkava: frente fortemente inclinada, perfil baixo e traseira elevada.
+        c.moveTo(-R*1.52,-R*.56);
+        c.lineTo(-R*1.12,-R*1.08);
+        c.lineTo(R*.28,-R*1.12);
+        c.lineTo(R*1.12,-R*.82);
+        c.lineTo(R*1.48,-R*.42);
+        c.lineTo(R*1.48,R*.42);
+        c.lineTo(R*1.12,R*.82);
+        c.lineTo(R*.28,R*1.12);
+        c.lineTo(-R*1.12,R*1.08);
+        c.lineTo(-R*1.52,R*.56);
       } else if (cfg.chassis === "leopard") {
         // Torre Leopard 2: perfil baixo, frente em cunha e módulos laterais de blindagem.
         c.moveTo(-R * 1.48, -R * .62);
@@ -3677,6 +3701,23 @@
     c.strokeStyle = "#11160f"; c.lineWidth = 1.35; turShape(); c.stroke();
     c.strokeStyle = "rgba(220,222,174,.42)"; c.lineWidth = .6;
     c.beginPath(); c.moveTo(-R * .9, -R * .83); c.quadraticCurveTo(-R * .15,-R * 1.02,R * .65,-R * .77); c.stroke();
+    if(cfg.chassis==="merkava"){
+      // Blindagem modular lateral e escotilhas características do Merkava.
+      c.fillStyle=cm.side;
+      poly([[-R*1.12,-R*.9],[-R*.72,-R*1.18],[R*.62,-R*1.04],[R*1.18,-R*.72],[R*.48,-R*.82]]);
+      poly([[-R*1.12,R*.9],[-R*.72,R*1.18],[R*.62,R*1.04],[R*1.18,R*.72],[R*.48,R*.82]]);
+      c.strokeStyle="rgba(10,12,8,.62)";c.lineWidth=.8;
+      c.beginPath();c.moveTo(-R*1.15,-R*.55);c.lineTo(-R*.82,-R*.96);c.lineTo(R*.56,-R*.9);c.stroke();
+      c.fillStyle="#171b16";c.fillRect(R*.55,-R*.72,R*.34,R*1.44);
+      c.fillStyle="rgba(220,224,190,.45)";c.fillRect(R*1.05,-R*.2,R*.08,R*.4);
+      // Duas estações de metralhadora no teto, cada uma com cano próprio.
+      for(const side of [-1,1]){
+        tur(12.2);c.fillStyle="#171b16";c.fillRect(-R*.34,side*R*.68-1.45,4.6,2.9);
+        tur(12.8);c.fillStyle="#30352a";c.fillRect(-R*.12,side*R*.68-.48, R*.76,.96);
+        c.fillStyle="#11150f";c.fillRect(R*.58,side*R*.68-.58,R*.16,1.16);
+        c.fillStyle="rgba(220,220,180,.4)";c.fillRect(-R*.2,side*R*.68-.7,.65,1.4);
+      }
+    }
     if(cfg.chassis==="leopard"){
       // Módulos laterais de blindagem e sensores do Leopard 2.
       c.fillStyle=cm.side;
@@ -3707,6 +3748,12 @@
       c.beginPath(); c.arc(-R * .78 + k * R * .48, side * R * .78, .48, 0, Math.PI * 2); c.fill();
     }
     c.fillStyle = "rgba(229,224,170,.62)"; c.fillRect(R * .88, -R * .22, .8, R * .44);
+    // Compartimento traseiro característico da torre e proteção adicional do Merkava.
+    if(cfg.chassis==="merkava"){
+      tur(9.5);c.fillStyle=cm.dark;c.fillRect(-R*1.72,-R*.5,R*.48,R);
+      c.strokeStyle="rgba(205,205,170,.4)";c.lineWidth=.7;c.strokeRect(-R*1.72,-R*.5,R*.48,R);
+      for(let j=0;j<6;j++){c.fillStyle="#161b14";c.fillRect(-R*1.65+j*R*.065,-R*.42,R*.025,R*.84);}
+    }
     // cesta traseira alongada característica da torre do M1 Abrams
     if (cfg.chassis === "leopard") {
       tur(9.5);
@@ -4704,14 +4751,17 @@
   function fireMG(st) {
     const R = CHASSIS[tcfg.chassis].W * 0.37,
       a = T.tur + rnd(-0.05, 0.05),
-      side = T.tur - Math.PI / 2,
-      ox = T.x + Math.cos(T.ang) * -2 + Math.cos(side) * R * 0.5 + Math.cos(T.tur) * 11,
-      oy = T.y + Math.sin(T.ang) * -2 + Math.sin(side) * R * 0.5 + Math.sin(T.tur) * 11;
-    tp.push({ k: "mg", x: ox, y: oy, h: 12, vx: Math.cos(a) * 560, vy: Math.sin(a) * 560, life: 0.5, dmg: st.mgDmg });
+      side = T.tur - Math.PI / 2;
+    const barrels = tcfg.chassis === "merkava" ? [-1, 1] : [0];
+    for (const barrel of barrels) {
+      const ox = T.x + Math.cos(T.ang) * -2 + Math.cos(side) * (barrel ? barrel * R * 0.48 : R * 0.5) + Math.cos(T.tur) * 11,
+        oy = T.y + Math.sin(T.ang) * -2 + Math.sin(side) * (barrel ? barrel * R * 0.48 : R * 0.5) + Math.sin(T.tur) * 11;
+      tp.push({ k: "mg", x: ox, y: oy, h: 12, vx: Math.cos(a) * 560, vy: Math.sin(a) * 560, life: 0.5, dmg: tcfg.chassis === "merkava" ? st.mgDmg * .62 : st.mgDmg });
+      const [fx0, fy0] = P(ox, oy, 12);
+      G(GL.y, fx0, fy0, { r0: 1.8, r1: 3, life: 0.05 });
+      part(fx0, fy0, rnd(-20, 20), -rnd(30, 50), 0.6, "#d9a440", 1, 260);
+    }
     T.mgCd = 0.085;
-    const [fx0, fy0] = P(ox, oy, 12);
-    G(GL.y, fx0, fy0, { r0: 1.8, r1: 3, life: 0.05 });
-    part(fx0, fy0, rnd(-20, 20), -rnd(30, 50), 0.6, "#d9a440", 1, 260);
     sfx("shot");
   }
 
