@@ -5969,29 +5969,38 @@
           ctx.fillRect(px - 2, py - 1, 4, 2);
         return;
       case "nest": {
-        groundShadow(lay, 18, 15);
+        // Covil mutante: uma estrutura grande de rocha, madeira e tecido orgânico,
+        // mantendo o ponto de colisão original para não alterar a jogabilidade.
+        groundShadow(lay, 39, 29);
         const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 300 + o.seed * 6);
-        for (let h = 0; h <= 12; h += 0.8) {
-          lay(h);
-          const r = 15 * (1 - (h / 12) ** 1.6) + 3;
-          ctx.fillStyle = fl ? "#fff" : h < 12 ? (h % 2.4 < 1.2 ? "#2c3a17" : "#3b2a3a") : "#5a7a2a";
-          ctx.beginPath();
-          ctx.ellipse(0, 0, r, r * 0.92, 0, 0, 7);
-          ctx.fill();
-        }
-        lay(12);
-        ctx.globalCompositeOperation = "lighter";
-        ctx.drawImage(GL.g, -8, -8, 16, 16);
-        ctx.globalAlpha = 0.4 + pulse * 0.5;
-        ctx.drawImage(GL.g, -14, -14, 28, 28);
-        ctx.globalAlpha = 1;
-        ctx.globalCompositeOperation = "source-over";
-        lay(2);
-        ctx.fillStyle = "#e8e4d0";
-        for (let i = 0; i < 6; i++) {
-          const a = i + o.seed * 5;
-          ctx.fillRect(Math.cos(a) * 15, Math.sin(a) * 13, 3, 1);
-        }
+        const rock = (x,y,w,h,z,seed) => {
+          lay(z); ctx.fillStyle="#252b22"; ctx.strokeStyle="#59604a"; ctx.lineWidth=1;
+          ctx.beginPath();ctx.moveTo(x-w*.52,y-h*.18);ctx.lineTo(x-w*.3,y-h*.55);ctx.lineTo(x+w*.22,y-h*.5);ctx.lineTo(x+w*.55,y-h*.12);ctx.lineTo(x+w*.38,y+h*.42);ctx.lineTo(x-w*.28,y+h*.5);ctx.closePath();ctx.fill();ctx.stroke();
+          ctx.fillStyle="rgba(190,190,145,.13)";ctx.beginPath();ctx.moveTo(x-w*.3,y-h*.55);ctx.lineTo(x+w*.22,y-h*.5);ctx.lineTo(x+w*.04,y-h*.12);ctx.closePath();ctx.fill();
+          ctx.strokeStyle="rgba(8,12,8,.65)";ctx.beginPath();ctx.moveTo(x-w*.12,y-h*.1);ctx.lineTo(x+w*.08,y+h*.18);ctx.stroke();
+        };
+        const spike=(x,y,z,len,rot)=>{lay(z);ctx.save();ctx.translate(x,y);ctx.rotate(rot);ctx.fillStyle="#b5a17a";ctx.strokeStyle="#443a2a";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-3,0);ctx.quadraticCurveTo(-5,-len*.6,0,-len);ctx.quadraticCurveTo(5,-len*.45,3,0);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();};
+        // Base de entulho e montículo carnoso em camadas.
+        for(let i=0;i<9;i++){const a=i*Math.PI*2/9+o.seed*4;rock(Math.cos(a)*24,Math.sin(a)*16,15,12,1+(i%3)*1.2,i);}
+        for(let h=0;h<=17;h+=1){lay(h);const r=29*(1-(h/18)**1.45)+3;ctx.fillStyle=fl?"#fff":(h%3<1.5?"#49252b":"#302b27");ctx.beginPath();ctx.ellipse(0,0,r,r*.68,0,0,Math.PI*2);ctx.fill();ctx.strokeStyle="rgba(12,13,10,.48)";ctx.lineWidth=1;ctx.stroke();}
+        // Boca escura do covil, com moldura de madeira e brilho tóxico no fundo.
+        lay(8);ctx.fillStyle="#090e09";ctx.beginPath();ctx.ellipse(1,5,15,12,0,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle="rgba(75,255,0,.22)";ctx.beginPath();ctx.ellipse(1,5,10,8,0,0,Math.PI*2);ctx.fill();
+        for(const x of [-17,17]){box(lay,3,3,23,fl?"#fff":"#4a2e18","#9a7041",x,3,4);lay(27);ctx.strokeStyle="#d0a16a";ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(x-5,3);ctx.lineTo(x+5,3);ctx.stroke();}
+        // Vigas inclinadas e telhado improvisado.
+        for(let i=-2;i<=2;i++){const x=i*7;box(lay,13,3,2,fl?"#fff":"#684321","#b1844d",x,-13,19);lay(21);ctx.strokeStyle="#3a2415";ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(x-5,-14);ctx.lineTo(x+5,-12);ctx.stroke();}
+        lay(24);ctx.fillStyle="#3b291a";ctx.beginPath();ctx.moveTo(-23,-12);ctx.lineTo(-12,-23);ctx.lineTo(13,-23);ctx.lineTo(24,-11);ctx.lineTo(18,-8);ctx.lineTo(-18,-8);ctx.closePath();ctx.fill();ctx.strokeStyle="#b28a55";ctx.lineWidth=1.2;ctx.stroke();
+        for(let i=0;i<5;i++){ctx.fillStyle=i%2?"#77502c":"#91643a";ctx.fillRect(-18+i*8,-19+(i%2)*2,7,9);ctx.strokeStyle="#382719";ctx.strokeRect(-18+i*8,-19+(i%2)*2,7,9);}
+        // Veias e bolsas bioluminescentes espalhadas pela carapaça.
+        for(let i=0;i<8;i++){const a=i*2.399+o.seed*3,x=Math.cos(a)*22,y=Math.sin(a)*13;lay(13+(i%3)*2);ctx.strokeStyle="#8a263f";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+Math.cos(a+1)*5,y-5,x+Math.cos(a+2)*8,y+4);ctx.stroke();ctx.fillStyle="#7d1736";ctx.beginPath();ctx.ellipse(x,y,5,4,.3,0,Math.PI*2);ctx.fill();ctx.fillStyle="#68ff16";ctx.shadowColor="#73ff00";ctx.shadowBlur=9+pulse*7;ctx.beginPath();ctx.arc(x,y,2.5+pulse*.7,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;}
+        // Crânios, espinhos e tambores tóxicos nos flancos.
+        for(const [x,y,z] of [[-31,8,4],[29,12,5],[-22,-17,13],[24,-18,12]]){lay(z);ctx.fillStyle="#d5c9a0";ctx.strokeStyle="#544b38";ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle="#25231c";ctx.beginPath();ctx.arc(x-1.5,y,1.2,0,7);ctx.arc(x+1.5,y,1.2,0,7);ctx.fill();ctx.fillRect(x-2, y+2,4,1);}
+        spike(-30,-5,5,17,-.35);spike(30,-4,6,18,.3);spike(-14,-23,16,17,-.4);spike(15,-23,17,19,.4);
+        lay(5);cyl(lay,4.5,10,fl?"#fff":"#713322","#b44b2d");lay(10);ctx.strokeStyle="#d18a52";ctx.lineWidth=1;ctx.strokeRect(-4.2,-3.2,8.4,1.2);ctx.fillStyle="#f0d32c";ctx.beginPath();ctx.arc(0,0,2.2,0,7);ctx.fill();
+        // Fumaça verde e halo animado.
+        lay(18);ctx.globalCompositeOperation="lighter";ctx.globalAlpha=.35+pulse*.3;ctx.drawImage(GL.g,-25,-31,50,50);ctx.globalAlpha=1;ctx.globalCompositeOperation="source-over";
+        // Ossos decorativos no chão.
+        lay(2);ctx.strokeStyle="#d8cba4";ctx.lineWidth=2.3;for(let i=0;i<4;i++){const x=-28+i*17;ctx.beginPath();ctx.moveTo(x-4,25+(i%2)*3);ctx.lineTo(x+4,28+(i%2)*3);ctx.stroke();ctx.fillStyle="#d8cba4";ctx.beginPath();ctx.arc(x-4,25+(i%2)*3,2,0,7);ctx.arc(x+4,28+(i%2)*3,2,0,7);ctx.fill();}
         return;
       }
     }
