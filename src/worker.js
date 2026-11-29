@@ -238,7 +238,7 @@ export class TankLobby {
     if(m.type==="input"&&a.role==="guest"&&host){try{host.send(JSON.stringify(m));}catch{}return;}
     if(m.type==="snapshot"&&a.role==="host"){this.lastSnapshot=JSON.stringify(m);this.broadcast(m,(_x,s)=>s!==ws);return;}
     if(m.type==="snapshot-request"&&a.role==="spectator"&&host){try{host.send(JSON.stringify({type:"snapshot-request"}));}catch{}return;}
-    if(m.type==="eliminated"){if(a.role==="guest"){a.role="spectator";a.queued=false;ws.serializeAttachment(a);if(host)try{host.send(JSON.stringify({type:"player-left"}));}catch{}}this.broadcast({type:"eliminated",slot:m.slot||0},x=>x.role==="spectator");for(const s of this.sockets())this.sendState(s);return;}
+    if(m.type==="eliminated"){if(a.role==="guest"){a.role="spectator";ws.serializeAttachment(a);if(host)try{host.send(JSON.stringify({type:"player-left"}));}catch{}}this.broadcast({type:"eliminated",slot:m.slot||0},x=>x.role==="spectator");for(const s of this.sockets())this.sendState(s);return;}
     if(m.type==="ended"&&a.role==="host"){this.started=false;await this.state.storage.put("started",false);this.lastSnapshot=null;for(const s of all){const x=this.attachment(s);x.role="spectator";x.ready=false;s.serializeAttachment(x);}this.broadcast({type:"ended",won:!!m.won});this.assignQueue();return;}
   }
   async webSocketClose(ws){
