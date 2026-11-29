@@ -3425,7 +3425,15 @@
      Peças: esteiras, casco com saias laterais blindadas, grade do motor, torre angular
      com cesto traseiro, lançadores de fumaça, miras, metralhadora remota (RCWS),
      antenas e canhão longo com extrator de fumaça. M = matriz do chão, hk = px por unidade de altura. */
+  let merkavaSpriteRenderer = null;
+  let merkavaSpriteFailed = false;
+  import("./merkava-canvas.js?v=1")
+    .then((mod) => mod.createMerkavaCanvasRenderer())
+    .then((renderer) => { merkavaSpriteRenderer = renderer; console.info("[Arena Verde] Merkava GLB pronto no modo principal."); })
+    .catch((err) => { merkavaSpriteFailed = true; console.warn("[Arena Verde] GLB do Merkava indisponível; usando visual reserva.", err); });
+
   function drawTank(c, M, hk, t, cfg, fl = 0) {
+    if (cfg.chassis === "merkava" && merkavaSpriteRenderer && merkavaSpriteRenderer.draw(c, M, hk, t, cfg, fl)) return;
     const ch = CHASSIS[cfg.chassis],
       cn = CANNON[cfg.cannon],
       cm = CAMO[cfg.camo],
