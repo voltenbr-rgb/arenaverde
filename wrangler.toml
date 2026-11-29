@@ -19,3 +19,11 @@ class_name = "TankRoom"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["TankRoom"]
+
+[[durable_objects.bindings]]
+name = "TANK_LOBBY"
+class_name = "TankLobby"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["TankLobby"]
