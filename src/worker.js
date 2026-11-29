@@ -245,6 +245,7 @@ export class TankLobby {
     await this.ready;
     const a=this.attachment(ws),all=this.sockets();
     if(a.role==="host"&&this.started){this.started=false;await this.state.storage.put("started",false);this.lastSnapshot=null;this.broadcast({type:"ended",won:false});for(const s of all){const x=this.attachment(s);x.role="spectator";x.ready=false;s.serializeAttachment(x);}this.assignQueue();}
+    else if(a.role==="host"){for(const s of all){const x=this.attachment(s);if(x.role==="guest"){x.role="spectator";x.ready=false;s.serializeAttachment(x);}}this.assignQueue();}
     else if(a.role==="guest"){const host=all.find(s=>this.attachment(s).role==="host");if(host)try{host.send(JSON.stringify({type:"player-left"}));}catch{}}
     this.assignQueue();for(const s of this.sockets())this.sendState(s);
   }
