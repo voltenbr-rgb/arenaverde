@@ -3402,9 +3402,9 @@
       max: Math.round(ch.hp * (1 + 0.2 * (lv.armor || 0))),
       speed: ch.speed * (1 + 0.12 * (lv.engine || 0)),
       turn: ch.turn,
-      dmg: cn.dmg * (1 + 0.2 * (lv.dmg || 0)),
+      dmg: cn.dmg * 1.25 * (1 + 0.2 * (lv.dmg || 0)),
       reload: cn.reload * Math.pow(0.85, lv.reload || 0),
-      mgDmg: 9 * (1 + 0.3 * (lv.mg || 0)),
+      mgDmg: 10.5 * (1 + 0.3 * (lv.mg || 0)),
       mgHeat: 0.045 * (1 - 0.15 * (lv.mg || 0)),
       mgDuration: 20 + 5 * (lv.mg || 0),
     };
@@ -3425,15 +3425,7 @@
      Peças: esteiras, casco com saias laterais blindadas, grade do motor, torre angular
      com cesto traseiro, lançadores de fumaça, miras, metralhadora remota (RCWS),
      antenas e canhão longo com extrator de fumaça. M = matriz do chão, hk = px por unidade de altura. */
-  let merkavaSpriteRenderer = null;
-  let merkavaSpriteFailed = false;
-  import("./merkava-canvas.js?v=1")
-    .then((mod) => mod.createMerkavaCanvasRenderer())
-    .then((renderer) => { merkavaSpriteRenderer = renderer; console.info("[Arena Verde] Merkava GLB pronto no modo principal."); })
-    .catch((err) => { merkavaSpriteFailed = true; console.warn("[Arena Verde] GLB do Merkava indisponível; usando visual reserva.", err); });
-
   function drawTank(c, M, hk, t, cfg, fl = 0) {
-    if (cfg.chassis === "merkava" && merkavaSpriteRenderer && merkavaSpriteRenderer.draw(c, M, hk, t, cfg, fl)) return;
     const ch = CHASSIS[cfg.chassis],
       cn = CANNON[cfg.cannon],
       cm = CAMO[cfg.camo],
@@ -4775,7 +4767,7 @@
       vy: dy * cn.speed,
       life: cn.range / cn.speed,
       dmg: st.dmg,
-      splash: cn.splash,
+      splash: cn.splash * 1.15,
       bk: cn.k,
     });
     T.cd = st.reload;
@@ -5354,7 +5346,7 @@
     const st = tStats();
     // COOPERATIVO LOCAL: o segundo controle pilota um segundo tanque independente.
     if (T2 && T2.hp > 0 && state === "play") {
-      const st2={max:Math.round(CHASSIS[tcfg2.chassis].hp*(1+0.2*(lv.armor||0))),speed:CHASSIS[tcfg2.chassis].speed*(1+0.12*(lv.engine||0)),turn:CHASSIS[tcfg2.chassis].turn,dmg:CANNON[tcfg2.cannon].dmg*(1+0.2*(lv.dmg||0)),reload:CANNON[tcfg2.cannon].reload*Math.pow(0.85,lv.reload||0),mgDmg:9*(1+0.3*(lv.mg||0)),mgDuration:20+5*(lv.mg||0)};
+      const st2={max:Math.round(CHASSIS[tcfg2.chassis].hp*(1+0.2*(lv.armor||0))),speed:CHASSIS[tcfg2.chassis].speed*(1+0.12*(lv.engine||0)),turn:CHASSIS[tcfg2.chassis].turn,dmg:CANNON[tcfg2.cannon].dmg*1.25*(1+0.2*(lv.dmg||0)),reload:CANNON[tcfg2.cannon].reload*Math.pow(0.85,lv.reload||0),mgDmg:10.5*(1+0.3*(lv.mg||0)),mgDuration:20+5*(lv.mg||0)};
       const f2=-pad2.ly, r2=pad2.lx; T2.ang+=(Math.abs(r2)>.18?r2:0)*st2.turn*dt;
       const v2=(Math.abs(f2)>.18?f2:0)*st2.speed*(f2<0?.6:1); T2.vel+=(v2-T2.vel)*Math.min(1,dt*5);
       const nx2=T2.x+Math.cos(T2.ang)*T2.vel*dt, ny2=T2.y+Math.sin(T2.ang)*T2.vel*dt;
@@ -5362,7 +5354,7 @@
       T2.phase+=T2.vel*dt*.8+Math.abs(r2)*dt*10;
       if (Number.isFinite(pad2.remoteTur)) T2.tur=turnTo(T2.tur,pad2.remoteTur,4.5*dt); else if(Math.hypot(pad2.rx,pad2.ry)>.28)T2.tur=turnTo(T2.tur,screenToGroundDir(pad2.rx,pad2.ry),4.5*dt);
       T2.cd-=dt;T2.mgCd-=dt;T2.fl=Math.max(0,T2.fl-dt); const c2=CANNON[tcfg2.cannon];
-      if(pad2.cannon&&T2.cd<=0){const dx2=Math.cos(T2.tur),dy2=Math.sin(T2.tur),xx=T2.x+dx2*(c2.len+18),yy=T2.y+dy2*(c2.len+18);tp.push({k:"shell",x:xx,y:yy,h:9.8,vx:dx2*c2.speed,vy:dy2*c2.speed,life:c2.range/c2.speed,dmg:st2.dmg,splash:c2.splash,bk:c2.k,owner:2});T2.cd=st2.reload;sfx("cannon");}
+      if(pad2.cannon&&T2.cd<=0){const dx2=Math.cos(T2.tur),dy2=Math.sin(T2.tur),xx=T2.x+dx2*(c2.len+18),yy=T2.y+dy2*(c2.len+18);tp.push({k:"shell",x:xx,y:yy,h:9.8,vx:dx2*c2.speed,vy:dy2*c2.speed,life:c2.range/c2.speed,dmg:st2.dmg,splash:c2.splash*1.15,bk:c2.k,owner:2});T2.cd=st2.reload;sfx("cannon");}
       T2.mgRest = Math.max(0, (T2.mgRest || 0) - dt);
       if (T2.mgRest <= 0 && (T2.mgTimeLeft || 0) <= 0) T2.mgTimeLeft = st2.mgDuration;
       if (pad2.mg && T2.mgRest <= 0 && T2.mgTimeLeft > 0) {
