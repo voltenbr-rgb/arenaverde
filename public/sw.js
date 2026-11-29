@@ -1,5 +1,5 @@
 // Arena Verde — service worker: funciona offline e pega versões novas automaticamente.
-const V = "arenaverde-v53";
+const V = "arenaverde-v54";
 const SHELL = [
   "/",
   "/style.css",
