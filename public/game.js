@@ -4854,7 +4854,7 @@
   function closeTankRoom(){const ws=tankNet.ws;tankNet.ws=null;tankNet.online=false;tankNet.started=false;tankNet.role="";tankNet.room="";tankNet.selfReady=tankNet.peerReady=false;if(ws&&ws.readyState<2)try{ws.close()}catch{}pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.remoteTur=null;pad2.cannon=pad2.mg=pad2.spec=pad2.smoke=false;}
   function readyTankOnline(){if(!tankNet.ws||tankNet.ws.readyState!==1)return;tankNet.selfReady=true;tankNet.ws.send(JSON.stringify({type:"ready",ready:true}));showOnlineLobby("Prontidão enviada. Aguardando o parceiro.");}
   function startTankOnline(){if(tankNet.role!=="host"||!tankNet.selfReady||!tankNet.peerReady||!tankNet.ws||tankNet.ws.readyState!==1)return;tankNet.ws.send(JSON.stringify({type:"start-request"}));tankPlayers=2;tStart();}
-  function sendTankInput(){const ws=tankNet.ws,now=performance.now();if(!ws||ws.readyState!==1||now-tankNet.lastInput<80||ws.bufferedAmount>96000)return;tankNet.lastInput=now;
+  function sendTankInput(){const ws=tankNet.ws,now=performance.now();if(!ws||ws.readyState!==1||now-tankNet.lastInput<33||ws.bufferedAmount>48000)return;tankNet.lastInput=now;
     let forward=(tkeys.has("w")?1:0)-(tkeys.has("s")?1:0),turn=(tkeys.has("d")?1:0)-(tkeys.has("a")?1:0);
     if(mobileTouch&&Math.hypot(tin.joyX,tin.joyY)>.08){forward=-tin.joyY;turn=tin.joyX;}
     else if(tin.moveUp||tin.moveDown||tin.moveLeft||tin.moveRight){forward=(tin.moveUp?1:0)-(tin.moveDown?1:0);turn=(tin.moveRight?1:0)-(tin.moveLeft?1:0);}
@@ -4862,6 +4862,30 @@
     const turretTurn=(tin.aimRight?1:0)-(tin.aimLeft?1:0)+(tkeys.has("arrowright")?1:0)-(tkeys.has("arrowleft")?1:0);
     let aimAngle=T2?T2.tur:0;if(tin.mouse&&T2)aimAngle=Math.atan2(tin.mouse.y-T2.y,tin.mouse.x-T2.x);else if(Math.hypot(pad.rx,pad.ry)>.3)aimAngle=screenToGroundDir(pad.rx,pad.ry);else aimAngle+=turretTurn*.14;
     try{ws.send(JSON.stringify({type:"input",value:{forward,turn,aimAngle,cannon:!!(tin.cannon||pad.cannon||tkeys.has(" ")),mg:!!(tin.mg||pad.mg||tkeys.has("shift")),spec:!!(tin.spec||pad.spec||tkeys.has("e")),smoke:!!(tin.smoke||pad.smoke||tkeys.has("q")),specSel:specSel2}}));}catch{}
+  }
+  // O convidado prevê localmente o movimento do próprio tanque entre os pacotes do anfitrião.
+  // A autoridade continua no anfitrião; os snapshots corrigem pequenos desvios sem atrasar o joystick.
+  function predictGuestTank(dt){
+    if(!T2||!tankNet.online||tankNet.role!=="guest"||state!=="play")return;
+    let forward=(tkeys.has("w")?1:0)-(tkeys.has("s")?1:0);
+    let turn=(tkeys.has("d")?1:0)-(tkeys.has("a")?1:0);
+    if(mobileTouch&&Math.hypot(tin.joyX,tin.joyY)>.08){forward=-tin.joyY;turn=tin.joyX;}
+    else if(tin.moveUp||tin.moveDown||tin.moveLeft||tin.moveRight){forward=(tin.moveUp?1:0)-(tin.moveDown?1:0);turn=(tin.moveRight?1:0)-(tin.moveLeft?1:0);}
+    else if(pad.lx||pad.ly){forward=Math.abs(pad.ly)>.2?-pad.ly:0;turn=Math.abs(pad.lx)>.2?pad.lx:0;}
+    const cfg=tcfg2,ch=CHASSIS[cfg.chassis],speed=ch.speed*(1+.12*(lv.engine||0));
+    T2.ang+=(Math.abs(turn)>.18?turn:0)*ch.turn*dt;
+    const target=forward*speed*(forward<0?.6:1);
+    T2.vel=(T2.vel||0)+(target-(T2.vel||0))*Math.min(1,dt*5);
+    const nx=T2.x+Math.cos(T2.ang)*T2.vel*dt,ny=T2.y+Math.sin(T2.ang)*T2.vel*dt;
+    if(!blocked(nx,T2.y,11,false))T2.x=nx;
+    if(!blocked(T2.x,ny,11,false))T2.y=ny;
+    T2.phase=(T2.phase||0)+T2.vel*dt*.8+Math.abs(turn)*dt*10;
+    const turretTurn=(tin.aimRight?1:0)-(tin.aimLeft?1:0)+(tkeys.has("arrowright")?1:0)-(tkeys.has("arrowleft")?1:0);
+    let aimAngle=T2.tur;
+    if(tin.mouse)aimAngle=Math.atan2(tin.mouse.y-T2.y,tin.mouse.x-T2.x);
+    else if(Math.hypot(pad.rx,pad.ry)>.3)aimAngle=screenToGroundDir(pad.rx,pad.ry);
+    else aimAngle+=turretTurn*.14;
+    T2.tur=turnTo(T2.tur,aimAngle,4.5*dt);
   }
   function sendTankSnapshot(){
     const ws=tankNet.ws,now=performance.now();
@@ -6327,7 +6351,7 @@
   const ro = new ResizeObserver(fit);
   ro.observe($("stage"));
   fit();
-  const targetFrameMs = mobileTouch ? 1000 / 30 : 1000 / 60;
+  const targetFrameMs = mobileTouch && !(MODE === "tank" && tankNet.online && tankNet.role === "guest") ? 1000 / 30 : 1000 / 60;
   let last = performance.now();
   function frame(now) {
     // Volta a 30 FPS no celular; os snapshots são interpolados entre chegadas
@@ -6346,7 +6370,7 @@
     }
     if (state === "play") for (let i = 0; i < spd; i++) { if (MODE === "tank" && tankNet.online && tankNet.role === "guest") sendTankInput(); else MODE === "tank" ? tUpdate(dt) : update(dt); }
     if (MODE === "tank" && tankNet.online && tankNet.role === "host" && state === "play" && now - tankNet.lastSnapshot > 140) sendTankSnapshot();
-    if (MODE === "tank" && tankNet.online && tankNet.role === "guest") updateTankMotion(now);
+    if (MODE === "tank" && tankNet.online && tankNet.role === "guest") { updateTankMotion(now); predictGuestTank(rdt); }
     if (MODE === "tank" && tankNet.online && tankNet.role === "guest" && T2) { const [gx,gy]=wiso(T2.x+Math.cos(T2.tur)*25,T2.y+Math.sin(T2.tur)*25); cam.x+=(gx-VIEW.w*.5-cam.x)*Math.min(1,dt*5); cam.y+=(gy-VIEW.h*.55-cam.y)*Math.min(1,dt*5); }
     if (state !== "pause") for (let i = 0; i < (state === "play" ? spd : 1); i++) stepFx(dt);
     trauma = Math.max(0, trauma - rdt * 1.3);
