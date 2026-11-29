@@ -4843,7 +4843,8 @@
       } else if(m.type==="input"&&tankNet.role==="host"){
         const v=m.value||{};pad2.lx=Number(v.turn)||0;pad2.ly=-(Number(v.forward)||0);pad2.remoteTur=Number.isFinite(v.aimAngle)?v.aimAngle:null;pad2.rx=pad2.ry=0;pad2.cannon=!!v.cannon;pad2.mg=!!v.mg;pad2.spec=!!v.spec;pad2.smoke=!!v.smoke;if(SPECIALS.includes(v.specSel)&&acc[v.specSel]?.own)specSel2=v.specSel;
       } else if(m.type==="snapshot"&&(tankNet.role==="guest"||tankNet.role==="spectator")){
-        applyTankSnapshot(m.value);if(tankNet.role==="spectator"){hideOv();showSalaWatchBar();}
+        if(tankNet.role==="spectator"&&MODE!=="tank"){MODE="tank";document.body.classList.add("tank");fit();}
+        applyTankSnapshot(m.value);if(tankNet.role==="spectator"){hideOv();showSalaWatchBar();document.body.classList.add("tank-spectator");}
       } else if(m.type==="snapshot-request"&&tankNet.role==="host"){tankNet.levelSent=false;tankNet.lastSnapshot=0;}
       else if(m.type==="ended"){tankNet.role="spectator";tankNet.started=false;finishSalaRound(!!m.won);}
       else if(m.type==="player-left"&&tankNet.role==="host"){pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.remoteTur=null;pad2.cannon=pad2.mg=pad2.spec=pad2.smoke=false;tankNet.playerCount=1;}
@@ -4887,7 +4888,7 @@
   }
   function joinTankRoom(){createTankRoom();}
   function closeTankRoom(){
-    const ws=tankNet.ws;tankNet.ws=null;tankNet.online=false;tankNet.started=false;tankNet.role="";tankNet.room="";tankNet.selfReady=tankNet.peerReady=false;tankNet.playerCount=tankNet.spectatorCount=tankNet.queueCount=0;tankNet.queued=false;tankNet.selfOut=false;tankNet.eliminatedSent=false;
+    const ws=tankNet.ws;tankNet.ws=null;tankNet.online=false;tankNet.started=false;tankNet.role="";tankNet.room="";tankNet.selfReady=tankNet.peerReady=false;tankNet.playerCount=tankNet.spectatorCount=tankNet.queueCount=0;tankNet.queued=false;tankNet.selfOut=false;tankNet.eliminatedSent=false;document.body.classList.remove("tank-spectator");
     if(ws&&ws.readyState<2)try{ws.close()}catch{}$("salaWatchBar")?.remove();
     pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.remoteTur=null;pad2.cannon=pad2.mg=pad2.spec=pad2.smoke=false;
   }
