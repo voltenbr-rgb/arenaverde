@@ -3010,6 +3010,8 @@
       tStart();
     } else if (k === "tmissions") {
       showMissionSelect();
+    } else if (k === "tgarage") {
+      showTankSetup();
     } else if (k === "tmission") {
       const chosen = Math.max(0, Math.min(MISSIONS.length - 1, +(a.dataset.m || 0)));
       camp.m = chosen;
@@ -4278,7 +4280,7 @@
       const selected = camp.m === i;
       return '<button class="' + (selected ? "big" : "alt") + '" data-a="tmission" data-m="' + i + '" style="width:100%;min-height:76px;text-align:left;margin:0 0 8px;padding:12px 16px"><b>FASE ' + (i + 1) + ' · ' + m.n.toUpperCase() + '</b><small style="display:block;margin-top:5px;opacity:.8">' + route + ' · ' + m.L + ' × ' + (m.W || W_CELLS) + ' · ' + m.intro + '</small></button>';
     }).join("");
-    showOv('<h2 class="title">ESCOLHA A FASE</h2><p class="sub">Selecione qualquer missão do protótipo para testar</p><div style="max-height:58vh;overflow:auto;padding:4px 6px">' + cards + '</div><button class="alt" data-a="tsetup">VOLTAR À GARAGEM</button>');
+    showOv('<h2 class="title">ESCOLHA A FASE</h2><p class="sub">Selecione qualquer missão do protótipo para testar</p><div style="max-height:58vh;overflow:auto;padding:4px 6px">' + cards + '</div><button class="alt" data-a="tgarage">VOLTAR À GARAGEM</button>');
   }
   function showTankSetup() {
     state = "tsetup";
