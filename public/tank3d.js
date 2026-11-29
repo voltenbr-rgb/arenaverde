@@ -180,14 +180,15 @@ function applyMerkavaModel(t){
   if(!node.isMesh)return;
   node.castShadow=true;node.receiveShadow=true;
   const name=(node.name||"").toLowerCase();
-  const isBarrel=/(barrel|muzzle|gun_tube|cannon_tube)/.test(name);
+  const isMachineGun=/(machine|(^|[_ -])mg([_ -]|$))/.test(name);
+  const isBarrel=!isMachineGun&&/(barrel|muzzle|gun_tube|cannon_tube)/.test(name);
   const isTurret=/(turret|mantlet|cannon|muzzle|barrel|machine|(^|[_ -])mg([_ -]|$)|hatch|periscope|antenna|sensor|smoke|cupola|rcws)/.test(name);
   if(isBarrel)barrelNodes.push(node);
   if(isTurret)turretNodes.push(node);
  });
  if(turretNodes.length<2)return false;
  const turretBounds=new THREE.Box3().makeEmpty(),barrelBounds=new THREE.Box3().makeEmpty();
- for(const node of turretNodes){node.updateWorldMatrix(true,false);turretBounds.union(new THREE.Box3().setFromObject(node))}
+ for(const node of turretNodes){if(barrelNodes.includes(node))continue;node.updateWorldMatrix(true,false);turretBounds.union(new THREE.Box3().setFromObject(node))}
  for(const node of barrelNodes){node.updateWorldMatrix(true,false);barrelBounds.union(new THREE.Box3().setFromObject(node))}
  if(turretBounds.isEmpty())return false;
  const modelRoot=new THREE.Group();modelRoot.add(axis);t.root.add(modelRoot);
