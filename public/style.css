@@ -1412,3 +1412,73 @@ body.tank-spectator #tctl, body.tank-spectator #tpause, body.tank-spectator #tke
 .rotate-phone span{position:absolute;inset:7px 5px 14px;background:linear-gradient(135deg,#789d3d,#263b1a);border-radius:2px}
 @keyframes rotate-phone-hint{0%,20%{transform:rotate(0)}65%,85%{transform:rotate(90deg)}100%{transform:rotate(90deg)}}
 @media (orientation:landscape){.rotate-gate{display:none!important}}
+
+
+/* v27 — computador: arena ampla em janela inteira e cartas em coluna lateral */
+@media (min-width: 900px) and (min-height: 560px) and (pointer: fine) {
+  html, body { width:100%; height:100%; }
+  #app {
+    width:100vw;
+    max-width:none;
+    height:100dvh;
+    margin:0;
+    padding:8px;
+    gap:8px;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 190px;
+    grid-template-rows:auto minmax(0,1fr);
+  }
+  #hud { grid-column:1 / -1; grid-row:1; }
+  #stage {
+    grid-column:1;
+    grid-row:2;
+    width:100%;
+    height:100%;
+    min-width:0;
+    min-height:0;
+  }
+  #deck {
+    grid-column:2;
+    grid-row:2;
+    display:flex;
+    flex-direction:column;
+    gap:7px;
+    padding:7px;
+    min-height:0;
+    overflow-y:auto;
+    overflow-x:hidden;
+    scrollbar-width:thin;
+    align-items:stretch;
+  }
+  #deck .card {
+    flex:0 0 auto;
+    min-height:92px;
+    display:grid;
+    grid-template-columns:54px minmax(0,1fr);
+    grid-template-rows:auto auto auto;
+    column-gap:7px;
+    row-gap:3px;
+    padding:7px;
+    text-align:left;
+  }
+  #deck .card img.art,
+  #deck .card canvas {
+    grid-column:1;
+    grid-row:1 / 4;
+    width:52px;
+    height:52px;
+    align-self:center;
+  }
+  #deck .card .nm {
+    grid-column:2;
+    grid-row:1;
+    min-height:0;
+    justify-content:flex-start;
+    text-align:left;
+    font-size:8px;
+  }
+  #deck .card .cost { grid-column:2; grid-row:2; font-size:10px; }
+  #deck .card .st { grid-column:2; grid-row:3; font-size:6px; }
+  #deck .card .hpb { display:none; }
+  #deck .card .badge { top:3px; left:3px; width:15px; height:15px; font-size:7px; }
+}
