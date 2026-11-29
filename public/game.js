@@ -4852,7 +4852,7 @@
       else if(m.type==="eliminated"&&tankNet.role==="host"&&m.slot===2){pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.remoteTur=null;pad2.cannon=pad2.mg=pad2.spec=pad2.smoke=false;}
       else if(m.type==="error")showSalaLobby(m.message||"Não foi possível entrar na sala.");
     };
-    ws.onclose=()=>{if(tankNet.ws===ws){tankNet.ws=null;tankNet.online=false;if(state!=="menu")banner("CONEXÃO COM A SALA ENCERRADA",2.5);}};
+    ws.onclose=()=>{if(tankNet.ws===ws){tankNet.ws=null;tankNet.online=false;if(state==="play"){state="over";engineOff();showOv(`<h2 class="title">CONEXÃO PERDIDA</h2><p class="sub">A conexão com a sala foi interrompida. Entre novamente para assistir ou jogar.</p><button class="big" data-a="salacancel">VOLTAR AO MODO TANQUE</button>`);}else if(state!=="menu")banner("CONEXÃO COM A SALA ENCERRADA",2.5);}};
     ws.onerror=()=>{if(state!=="play")showSalaLobby("Falha ao conectar à sala pública. Tente novamente.");};
   }
   function showSalaLobby(message){
