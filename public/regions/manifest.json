@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "regions": [
+    {
+      "id": "floresta",
+      "number": "01",
+      "name": "Floresta",
+      "status": "available",
+      "description": "Região inicial do Arena Verde. O pacote guarda o cenário-base para reutilização e expansão das missões de floresta.",
+      "bytes": 151827,
+      "files": [
+        "/assets/maps/arena.jpg"
+      ]
+    },
+    {
+      "id": "deserto",
+      "number": "02",
+      "name": "Deserto",
+      "status": "planned",
+      "description": "Dunas, cânions, estradas de terra e instalações militares. Conteúdo visual em preparação.",
+      "bytes": 0,
+      "files": []
+    },
+    {
+      "id": "neve",
+      "number": "03",
+      "name": "Montanhas geladas",
+      "status": "planned",
+      "description": "Montanhas, gelo, tempestades e bases congeladas. Conteúdo visual em preparação.",
+      "bytes": 0,
+      "files": []
+    },
+    {
+      "id": "cidade",
+      "number": "04",
+      "name": "Cidade em ruínas",
+      "status": "planned",
+      "description": "Ruas destruídas, fábricas, prédios modulares e zonas urbanas de combate.",
+      "bytes": 0,
+      "files": []
+    }
+  ]
+}
