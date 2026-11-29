@@ -4824,7 +4824,7 @@
       else if(m.type==="peer-joined")showOnlineLobby("O outro jogador entrou. Os dois precisam confirmar presença.");
       else if(m.type==="ready-state"){tankNet.peerReady=!!m.peerReady;showOnlineLobby(tankNet.peerReady?"Os dois jogadores estão prontos.":"Aguardando o outro jogador ficar pronto.");}
       else if(m.type==="start"&&tankNet.role==="guest"){tankPlayers=2;tankNet.started=true;tStart();}
-      else if(m.type==="input"&&tankNet.role==="host"){const v=m.value||{};pad2.lx=Number(v.turn)||0;pad2.ly=-(Number(v.forward)||0);pad2.remoteTur=Number.isFinite(v.aimAngle)?v.aimAngle:null;pad2.rx=pad2.ry=0;pad2.cannon=!!v.cannon;pad2.mg=!!v.mg;pad2.spec=!!v.spec;pad2.smoke=!!v.smoke;}
+      else if(m.type==="input"&&tankNet.role==="host"){const v=m.value||{};pad2.lx=Number(v.turn)||0;pad2.ly=-(Number(v.forward)||0);pad2.remoteTur=Number.isFinite(v.aimAngle)?v.aimAngle:null;pad2.rx=pad2.ry=0;pad2.cannon=!!v.cannon;pad2.mg=!!v.mg;pad2.spec=!!v.spec;pad2.smoke=!!v.smoke;if(SPECIALS.includes(v.specSel)&&acc[v.specSel]?.own)specSel2=v.specSel;}
       else if(m.type==="snapshot"&&tankNet.role==="guest")applyTankSnapshot(m.value);
       else if(m.type==="ended"&&tankNet.role==="guest"&&state==="play")tEnd(!!m.won);
       else if(m.type==="peer-left"){tankNet.peerReady=false;pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.remoteTur=null;pad2.cannon=pad2.mg=pad2.spec=pad2.smoke=false;if(state!=="play")showOnlineLobby("O outro jogador saiu da sala.");else banner("JOGADOR DESCONECTADO",2.5);}
@@ -4855,7 +4855,7 @@
     else if(pad.lx||pad.ly){forward=Math.abs(pad.ly)>.2?-pad.ly:0;turn=Math.abs(pad.lx)>.2?pad.lx:0;}
     const turretTurn=(tin.aimRight?1:0)-(tin.aimLeft?1:0)+(tkeys.has("arrowright")?1:0)-(tkeys.has("arrowleft")?1:0);
     let aimAngle=T2?T2.tur:0;if(tin.mouse&&T2)aimAngle=Math.atan2(tin.mouse.y-T2.y,tin.mouse.x-T2.x);else if(Math.hypot(pad.rx,pad.ry)>.3)aimAngle=screenToGroundDir(pad.rx,pad.ry);else aimAngle+=turretTurn*.14;
-    ws.send(JSON.stringify({type:"input",value:{forward,turn,aimAngle,cannon:!!(tin.cannon||pad.cannon||tkeys.has(" ")),mg:!!(tin.mg||pad.mg||tkeys.has("shift")),spec:!!(tin.spec||pad.spec||tkeys.has("e")),smoke:!!(tin.smoke||pad.smoke||tkeys.has("q"))}}));
+    ws.send(JSON.stringify({type:"input",value:{forward,turn,aimAngle,cannon:!!(tin.cannon||pad.cannon||tkeys.has(" ")),mg:!!(tin.mg||pad.mg||tkeys.has("shift")),spec:!!(tin.spec||pad.spec||tkeys.has("e")),smoke:!!(tin.smoke||pad.smoke||tkeys.has("q")),specSel:specSel2}}));
   }
   function sendTankSnapshot(){const ws=tankNet.ws,now=performance.now();if(!ws||ws.readyState!==1||now-tankNet.lastSnapshot<90)return;tankNet.lastSnapshot=now;
     const value={T,T2,LV,tz,tSoldiers,soldierCharges,tp,zp,tcorpse,tdrops,tdec,tmines,clouds,acc,accCd,accCd2,specSel,specSel2,money,score,kills,wave,waveState,cam,camp,tcfg,tcfg2};
@@ -6037,7 +6037,7 @@
     if (!TANK_KEYS.has(k)) return false;
     e.preventDefault();
     if (down) {
-      if (k === "tab" && !e.repeat) cycleSpec(1);
+      if (k === "tab" && !e.repeat) cycleSpec(1, tankNet.online && tankNet.role === "guest" ? 2 : 1);
       if (k === "c" && !e.repeat && T) { T.centering = true; tin.mouse = null; }
       tkeys.add(k);
       tin.touch = false;
@@ -6111,7 +6111,7 @@
       specSel = ammoTypes[(i + 1 + ammoTypes.length) % ammoTypes.length];
       sfx("reload");
       banner(`MUNIÇÃO: ${ACC[specSel].n.toUpperCase()} x${acc[specSel].ammo}`, 1.1);
-    } else cycleSpec(1);
+    } else cycleSpec(1, tankNet.online && tankNet.role === "guest" ? 2 : 1);
   });
   // Multi-touch: cada polegar mantém seu próprio pointerId.
   const moveStick=$("moveStick");
