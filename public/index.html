@@ -16,6 +16,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="style.css?v=23" />
+    <link rel="stylesheet" href="region-manager.css?v=1" />
   </head>
   <body>
     <div id="app">
@@ -90,7 +91,18 @@
     </div>
     <div id="ov"><div class="panel plate" id="panel"></div></div>
     <div id="cardv" hidden role="dialog" aria-label="Carta"><img alt="" /><span>TOQUE PARA FECHAR</span></div>
+    <section id="regionManager" hidden aria-hidden="true" aria-label="Gerenciador de regiões">
+      <div class="rm-backdrop" data-rm-close></div>
+      <div class="rm-dialog" role="dialog" aria-modal="true" aria-labelledby="rmTitle">
+        <header class="rm-header"><div><span class="rm-kicker">ARENA VERDE · CONTEÚDO</span><h2 id="rmTitle">REGIÕES DO MUNDO</h2></div><button type="button" class="rm-close" data-rm-close aria-label="Fechar">×</button></header>
+        <p class="rm-intro">Baixe as regiões para guardar os cenários neste dispositivo. Depois, o jogo poderá reutilizar os arquivos sem baixá-los novamente.</p>
+        <div class="rm-storage" id="rmStorage">Verificando espaço disponível…</div>
+        <div class="rm-list" id="rmList"></div>
+        <footer class="rm-footer"><span id="rmNotice" role="status">Os downloads precisam de internet.</span><button type="button" class="rm-done" data-rm-close>VOLTAR AO JOGO</button></footer>
+      </div>
+    </section>
 
-    <script src="game.js?v=45" defer></script>
+    <script src="region-manager.js?v=1" defer></script>
+    <script src="game.js?v=46" defer></script>
   </body>
 </html>
