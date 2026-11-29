@@ -4895,8 +4895,9 @@
   function beginTankMotion(from){
     if(!from){tankNet.motion=null;return;}
     const to={T:T?{x:T.x,y:T.y,tur:T.tur,ang:T.ang}:null,T2:T2?{x:T2.x,y:T2.y,tur:T2.tur,ang:T2.ang}:null};
+    const arrays={tz,tSoldiers,tp,zp,tdrops};
     for(const key of ["tz","tSoldiers","tp","zp","tdrops"]){
-      const arr=window[key];
+      const arr=arrays[key];
       to[key]=arr.map(o=>o?{x:o.x,y:o.y,ref:o}:null);
       arr.forEach((o,i)=>{const p=from[key][i];if(o&&p&&Number.isFinite(p.x)&&Number.isFinite(p.y)){o.x=p.x;o.y=p.y;}});
     }
