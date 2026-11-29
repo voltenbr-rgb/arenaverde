@@ -4887,9 +4887,40 @@
       if(includeLevel)tankNet.levelSent=true;
     }catch{}
   }
+  function captureTankMotion(){
+    const pack=a=>a.map(o=>o?{x:o.x,y:o.y}:null);
+    const tank=o=>o?{x:o.x,y:o.y,tur:o.tur,ang:o.ang}:null;
+    return {T:tank(T),T2:tank(T2),tz:pack(tz),tSoldiers:pack(tSoldiers),tp:pack(tp),zp:pack(zp),tdrops:pack(tdrops)};
+  }
+  function beginTankMotion(from){
+    if(!from){tankNet.motion=null;return;}
+    const to={T:T?{x:T.x,y:T.y,tur:T.tur,ang:T.ang}:null,T2:T2?{x:T2.x,y:T2.y,tur:T2.tur,ang:T2.ang}:null};
+    for(const key of ["tz","tSoldiers","tp","zp","tdrops"]){
+      const arr=window[key];
+      to[key]=arr.map(o=>o?{x:o.x,y:o.y,ref:o}:null);
+      arr.forEach((o,i)=>{const p=from[key][i];if(o&&p&&Number.isFinite(p.x)&&Number.isFinite(p.y)){o.x=p.x;o.y=p.y;}});
+    }
+    for(const key of ["T","T2"]){
+      const o=key==="T"?T:T2,p=from[key];
+      if(o&&p&&Number.isFinite(p.x)&&Number.isFinite(p.y)){o.x=p.x;o.y=p.y;if(Number.isFinite(p.tur))o.tur=p.tur;if(Number.isFinite(p.ang))o.ang=p.ang;}
+    }
+    tankNet.motion={from,to,start:performance.now(),duration:145};
+  }
+  function updateTankMotion(now){
+    const m=tankNet.motion;if(!m)return;
+    const a=Math.max(0,Math.min(1,(now-m.start)/m.duration));
+    const blend=(o,p,q)=>{if(!o||!p||!q)return;o.x=p.x+(q.x-p.x)*a;o.y=p.y+(q.y-p.y)*a;if(Number.isFinite(q.tur)&&Number.isFinite(p.tur))o.tur=p.tur+angDiff(q.tur,p.tur)*a;if(Number.isFinite(q.ang)&&Number.isFinite(p.ang))o.ang=p.ang+angDiff(q.ang,p.ang)*a;};
+    blend(T,m.from.T,m.to.T);blend(T2,m.from.T2,m.to.T2);
+    for(const key of ["tz","tSoldiers","tp","zp","tdrops"]){
+      const arr=m.to[key]||[],starts=m.from[key]||[];
+      for(let i=0;i<arr.length;i++){const q=arr[i],p=starts[i];if(q&&q.ref&&p)blend(q.ref,p,q);}
+    }
+    if(a>=1)tankNet.motion=null;
+  }
   function applyTankSnapshot(v){
     if(!v||!v.T||!v.T2)return;
     if(Number.isFinite(v.seq)&&v.seq<=tankNet.lastReceivedSeq)return;
+    const motionFrom=tankNet.lastReceivedSeq>0?captureTankMotion():null;
     if(Number.isFinite(v.seq))tankNet.lastReceivedSeq=v.seq;
     T=v.T;T2=v.T2;
     if(v.LV)LV=v.LV;
@@ -4912,6 +4943,7 @@
     if(v.acc)acc=v.acc;if(v.accCd)accCd=v.accCd;if(v.accCd2)accCd2=v.accCd2;if(v.specSel)specSel=v.specSel;if(v.specSel2)specSel2=v.specSel2;
     if(Number.isFinite(v.money))money=v.money;if(Number.isFinite(v.score))score=v.score;if(Number.isFinite(v.kills))kills=v.kills;if(Number.isFinite(v.wave))wave=v.wave;
     if(v.waveState)waveState=v.waveState;if(v.camp)camp=v.camp;if(v.tcfg)tcfg=v.tcfg;if(v.tcfg2)tcfg2=v.tcfg2;
+    beginTankMotion(motionFrom);
     state="play";
   }
   const pad = {
@@ -6265,7 +6297,7 @@
       // Limitar o buffer do canvas reduz bastante o custo de composição no celular,
       // sem alterar a resolução do jogador solo nem a do computador.
       const mobileOnlineGuest = mobileTouch && tankNet.online && tankNet.role === "guest";
-      const renderCap = mobileOnlineGuest ? 0.72 : mobileTouch ? 1.0 : 1.6;
+      const renderCap = mobileOnlineGuest ? 0.88 : mobileTouch ? 1.0 : 1.6;
       const nf = Math.round(Math.min(renderCap, s * dpr) * 20) / 20;
       if (nf !== FS || !vign || cv.width !== Math.round(vw * nf) || cv.height !== Math.round(vh * nf)) {
         FS = nf;
@@ -6297,10 +6329,9 @@
   const targetFrameMs = mobileTouch ? 1000 / 30 : 1000 / 60;
   let last = performance.now();
   function frame(now) {
-    // O convidado mobile faz composição de um mundo recebido pela rede.
-    // 24 FPS evita disputar CPU/GPU com a decodificação dos snapshots.
-    const frameBudget = mobileTouch && MODE === "tank" && tankNet.online && tankNet.role === "guest"
-      ? 1000 / 24 : targetFrameMs;
+    // Volta a 30 FPS no celular; os snapshots são interpolados entre chegadas
+    // para não deixar o movimento preso à frequência da rede.
+    const frameBudget = targetFrameMs;
     if (now - last < frameBudget - 1) {
       requestAnimationFrame(frame);
       return;
@@ -6314,6 +6345,7 @@
     }
     if (state === "play") for (let i = 0; i < spd; i++) { if (MODE === "tank" && tankNet.online && tankNet.role === "guest") sendTankInput(); else MODE === "tank" ? tUpdate(dt) : update(dt); }
     if (MODE === "tank" && tankNet.online && tankNet.role === "host" && state === "play" && now - tankNet.lastSnapshot > 140) sendTankSnapshot();
+    if (MODE === "tank" && tankNet.online && tankNet.role === "guest") updateTankMotion(now);
     if (MODE === "tank" && tankNet.online && tankNet.role === "guest" && T2) { const [gx,gy]=wiso(T2.x+Math.cos(T2.tur)*25,T2.y+Math.sin(T2.tur)*25); cam.x+=(gx-VIEW.w*.5-cam.x)*Math.min(1,dt*5); cam.y+=(gy-VIEW.h*.55-cam.y)*Math.min(1,dt*5); }
     if (state !== "pause") for (let i = 0; i < (state === "play" ? spd : 1); i++) stepFx(dt);
     trauma = Math.max(0, trauma - rdt * 1.3);
