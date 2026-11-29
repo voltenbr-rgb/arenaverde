@@ -2999,10 +2999,10 @@
       saveCamp();
       tStart();
     } else if (k === "tsetup") showTankPlayers(); else if (k === "t3d") { location.href = "/tank3d.html"; }
-    else if (k === "tonlinehost") createTankRoom();
-    else if (k === "tonlineready") readyTankOnline();
-    else if (k === "tonlinestart") startTankOnline();
-    else if (k === "tonlinecancel") { closeTankRoom(); showTankPlayers(); }
+    else if (k === "tonlinehost" || k === "tanksala") createTankRoom();
+    else if (k === "tonlinestart" || k === "salastart") startTankOnline();
+    else if (k === "salajoin") queueTankOnline();
+    else if (k === "tonlinecancel" || k === "salacancel") { closeTankRoom(); showTankPlayers(); }
     else if (k === "tplayers") { tankPlayers=+(a.dataset.n||1); if(tankPlayers===2) showTankSelect(1); else showTankSetup();
     } else if (k === "tselect") { const p=+(a.dataset.p||tankSetupPlayer), v=a.dataset.v, g=a.dataset.g||"camo"; if(v){ if(p===1) tcfg[g]=v; else tcfg2[g]=v; showTankSelect(p); return; } if(p===1) showTankSelect(2); else { store.set("tank2",tcfg2); showTankSetup(); }
     } else if (k === "tgo") {
@@ -3346,7 +3346,7 @@
   let tcfg = Object.assign({ camo: "bravo", cannon: "padrao", chassis: "medio" }, store.get("tank") || {});
   let tankBest = +(store.get("tankBest") || 0);
   let tankPlayers = 1, tankSetupPlayer = 1;
-  const tankNet = { ws:null, room:"", role:"", online:false, started:false, selfReady:false, peerReady:false, lastInput:0, lastSnapshot:0, snapshotSeq:0, lastReceivedSeq:0, levelSent:false, inviteUrl:"" };
+  const tankNet = { ws:null, room:"public", role:"", online:false, started:false, selfReady:false, peerReady:false, playerCount:0, spectatorCount:0, queueCount:0, queued:false, selfOut:false, eliminatedSent:false, lastInput:0, lastSnapshot:0, snapshotSeq:0, lastReceivedSeq:0, levelSent:false, inviteUrl:"", motion:null };
   let tcfg2 = Object.assign({ camo: "verde", cannon: "padrao", chassis: "medio" }, store.get("tank2") || {});
   const tkeys = new Set();
   const tin = { joy: null, joy2: null, joyX:0, joyY:0, cannon: false, mg: false, spec: false, smoke: false, moveUp:false, moveDown:false, moveLeft:false, moveRight:false, aimLeft:false, aimRight:false, touch:false, mouse:null };
@@ -4039,7 +4039,7 @@
   function tStart() {
     MODE = "tank";
     if (tankNet.online) {
-      tankPlayers = 2;
+      tankPlayers = tankNet.playerCount > 1 ? 2 : 1;
       tankNet.started = true;
       tankNet.levelSent = false;
       tankNet.snapshotSeq = 0;
@@ -4129,7 +4129,11 @@
   }
   function tEnd(won) {
     if (state !== "play") return;
-    if (tankNet.online && tankNet.role === "host" && tankNet.ws?.readyState === 1) tankNet.ws.send(JSON.stringify({type:"ended",won:!!won}));
+    if (tankNet.online) {
+      if(tankNet.role==="host"&&won){const bonus=150+camp.m*50;money+=bonus;score+=2000+camp.m*1000;camp.m++;camp.money=money;camp.lv=Object.assign({},lv);camp.score=score;camp.acc=cloneAcc(acc);saveCamp();if(score>tankBest){tankBest=score;store.set("tankBest",tankBest);}}
+      if(tankNet.role==="host"&&tankNet.ws?.readyState===1)tankNet.ws.send(JSON.stringify({type:"ended",won:!!won}));
+      finishSalaRound(!!won);return;
+    }
     if (won) radioCue("mission-complete");
     state = "over";
     engineOff();
@@ -4188,7 +4192,7 @@
   }
   function showTankPlayers() {
     requestLandscape(); state="tplayers";
-    showOv(`<h2 class="title">MODO TANQUE</h2><p class="sub">Escolha como deseja entrar na missão</p><button class="big" data-a="tplayers" data-n="1">1 JOGADOR · SOLO</button><button class="big" data-a="tplayers" data-n="2">2 JOGADORES · COOPERATIVO LOCAL</button><button class="big" data-a="tonlinehost">🔗 CRIAR SALA ONLINE · CONVIDAR POR LINK</button><button class="alt" data-a="menu">VOLTAR</button>`);
+    showOv(`<h2 class="title">MODO TANQUE</h2><p class="sub">Escolha como deseja jogar</p><button class="big" data-a="tplayers" data-n="1">1 JOGADOR · SOLO</button><button class="big" data-a="tplayers" data-n="2">2 JOGADORES · COOPERATIVO LOCAL</button><button class="big" data-a="tanksala">🌐 MODO SALA · ONLINE</button><button class="alt" data-a="menu">VOLTAR</button>`);
   }
   function showTankSelect(player) {
     tankSetupPlayer=player; state="tselect"; const cfg=player===1?tcfg:tcfg2;
@@ -4821,39 +4825,79 @@
   const pad2 = { lx:0, ly:0, rx:0, ry:0, cannon:false, mg:false, spec:false, smoke:false, remoteTur:null, id:"" };
   let T2 = null;
 
-  // Salas online para o Modo Tanque com câmera superior.
-  function tankRoomSocket(room) {
-    const proto=location.protocol==="https:"?"wss:":"ws:", ws=new WebSocket(`${proto}//${location.host}/api/tank-room/${room}`);
-    tankNet.ws=ws;tankNet.room=room;tankNet.online=true;
+  // Sala pública única: os jogadores entram na fila e os demais assistem à partida.
+  function tankRoomSocket() {
+    const proto=location.protocol==="https:"?"wss:":"ws:";
+    const ws=new WebSocket(`${proto}//${location.host}/api/tank-lobby`);
+    tankNet.ws=ws;tankNet.room="public";tankNet.online=true;
     ws.onmessage=(event)=>{let m;try{m=JSON.parse(event.data)}catch{return}
-      if(m.type==="joined"){tankNet.role=m.role;if(m.role==="host")tankNet.inviteUrl=location.origin+location.pathname+"?tankRoom="+room;showOnlineLobby(m.role==="host"?"Sala criada. Compartilhe o link com seu parceiro.":"Você entrou na sala. Aguarde o anfitrião.");}
-      else if(m.type==="peer-joined")showOnlineLobby("O outro jogador entrou. Os dois precisam confirmar presença.");
-      else if(m.type==="ready-state"){tankNet.peerReady=!!m.peerReady;showOnlineLobby(tankNet.peerReady?"Os dois jogadores estão prontos.":"Aguardando o outro jogador ficar pronto.");}
-      else if(m.type==="start"&&tankNet.role==="guest"){tankPlayers=2;tankNet.started=true;tStart();}
-      else if(m.type==="input"&&tankNet.role==="host"){const v=m.value||{};pad2.lx=Number(v.turn)||0;pad2.ly=-(Number(v.forward)||0);pad2.remoteTur=Number.isFinite(v.aimAngle)?v.aimAngle:null;pad2.rx=pad2.ry=0;pad2.cannon=!!v.cannon;pad2.mg=!!v.mg;pad2.spec=!!v.spec;pad2.smoke=!!v.smoke;if(SPECIALS.includes(v.specSel)&&acc[v.specSel]?.own)specSel2=v.specSel;}
-      else if(m.type==="snapshot"&&tankNet.role==="guest")applyTankSnapshot(m.value);
-      else if(m.type==="ended"&&tankNet.role==="guest"&&state==="play")tEnd(!!m.won);
-      else if(m.type==="peer-left"){tankNet.peerReady=false;pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.remoteTur=null;pad2.cannon=pad2.mg=pad2.spec=pad2.smoke=false;if(state!=="play")showOnlineLobby("O outro jogador saiu da sala.");else banner("JOGADOR DESCONECTADO",2.5);}
+      if(m.type==="joined"||m.type==="room-state"){
+        if(m.type==="joined")tankNet.role=m.role||"spectator";
+        tankNet.playerCount=m.playerCount||0;tankNet.spectatorCount=m.spectatorCount||0;tankNet.queueCount=m.queueCount||0;tankNet.queued=!!m.queued;
+        if(state!=="play"&&state!=="over")showSalaLobby("Conectado à sala pública.");
+      } else if(m.type==="role"){
+        tankNet.role=m.role||"spectator";tankNet.playerCount=m.playerCount||0;tankNet.queued=false;tankNet.selfReady=false;tankNet.selfOut=false;tankNet.eliminatedSent=false;
+        tankPlayers=tankNet.playerCount>1?2:1;showSalaLobby(m.message||"Sua vaga está disponível.");
+      } else if(m.type==="start"&&(tankNet.role==="host"||tankNet.role==="guest")){
+        tankNet.playerCount=m.playerCount||tankNet.playerCount;tankPlayers=tankNet.playerCount>1?2:1;tankNet.started=true;tankNet.levelSent=false;tankNet.snapshotSeq=0;tankNet.lastReceivedSeq=0;tStart();
+      } else if(m.type==="input"&&tankNet.role==="host"){
+        const v=m.value||{};pad2.lx=Number(v.turn)||0;pad2.ly=-(Number(v.forward)||0);pad2.remoteTur=Number.isFinite(v.aimAngle)?v.aimAngle:null;pad2.rx=pad2.ry=0;pad2.cannon=!!v.cannon;pad2.mg=!!v.mg;pad2.spec=!!v.spec;pad2.smoke=!!v.smoke;if(SPECIALS.includes(v.specSel)&&acc[v.specSel]?.own)specSel2=v.specSel;
+      } else if(m.type==="snapshot"&&(tankNet.role==="guest"||tankNet.role==="spectator")){
+        applyTankSnapshot(m.value);if(tankNet.role==="spectator"){hideOv();showSalaWatchBar();}
+      } else if(m.type==="snapshot-request"&&tankNet.role==="host"){tankNet.levelSent=false;tankNet.lastSnapshot=0;}
+      else if(m.type==="ended"){tankNet.role="spectator";tankNet.started=false;tankNet.queued=false;finishSalaRound(!!m.won);}
+      else if(m.type==="player-left"&&tankNet.role==="host"){pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.remoteTur=null;pad2.cannon=pad2.mg=pad2.spec=pad2.smoke=false;tankNet.playerCount=1;}
+      else if(m.type==="eliminated"&&tankNet.role==="host"&&m.slot===2){pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.remoteTur=null;pad2.cannon=pad2.mg=pad2.spec=pad2.smoke=false;}
+      else if(m.type==="error")showSalaLobby(m.message||"Não foi possível entrar na sala.");
     };
-    ws.onclose=()=>{if(tankNet.ws===ws){tankNet.ws=null;if(tankNet.online&&state!=="menu")banner("CONEXÃO ONLINE ENCERRADA",2.5);}};
-    ws.onerror=()=>{if(state!=="play")showOnlineLobby("Falha ao conectar. O servidor online precisa estar publicado.");};
+    ws.onclose=()=>{if(tankNet.ws===ws){tankNet.ws=null;tankNet.online=false;if(state!=="menu")banner("CONEXÃO COM A SALA ENCERRADA",2.5);}};
+    ws.onerror=()=>{if(state!=="play")showSalaLobby("Falha ao conectar à sala pública. Tente novamente.");};
   }
-  function showOnlineLobby(message){
-    state="tonline";const host=tankNet.role==="host",ready=tankNet.selfReady;
-    showOv(`<h2 class="title">COOPERATIVO ONLINE</h2><p class="sub">${message||"Conectando..."}</p>
-    ${host?`<label class="hint">LINK PARA CONVIDAR</label><input id="tankInviteField" readonly value="${tankNet.inviteUrl}" style="width:100%;padding:12px;background:#11190e;color:#d9ff9b;border:1px solid #6a8b3d;border-radius:8px">`:'<p class="hint">Você entrou como JOGADOR 2. Aguarde o anfitrião iniciar.</p>'}
-    <p class="hint">JOGADOR 1: ${host?(ready?"PRONTO":"AGUARDANDO"):(tankNet.peerReady?"PRONTO":"AGUARDANDO")}<br>JOGADOR 2: ${host?(tankNet.peerReady?"PRONTO":"AGUARDANDO"):(ready?"PRONTO":"AGUARDANDO")}</p>
-    ${host?'<button class="alt" id="copyTankInvite">COPIAR LINK</button>':""}
-    <button class="big" data-a="tonlineready">${ready?"VOCÊ ESTÁ PRONTO ✓":"ESTOU PRONTO"}</button>
-    ${host?`<button class="big" data-a="tonlinestart" ${ready&&tankNet.peerReady?"":"disabled"}>INICIAR MISSÃO ▶</button>`:""}
-    <button class="alt" data-a="tonlinecancel">CANCELAR</button>`);
-    const b=$("copyTankInvite");if(b)b.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(tankNet.inviteUrl);b.textContent="LINK COPIADO ✓";}catch{const f=$("tankInviteField");f?.select();document.execCommand("copy");b.textContent="LINK COPIADO ✓";}});
+  function showSalaLobby(message){
+    state="tonline";const host=tankNet.role==="host",guest=tankNet.role==="guest",watch=tankNet.role==="spectator";
+    showOv(`<h2 class="title">MODO SALA</h2><p class="sub">${message||"Sala pública do Arena Verde"}</p>
+      <div class="res"><div>JOGADORES<b>${tankNet.playerCount}/2</b></div><div>ASSISTINDO<b>${tankNet.spectatorCount}</b></div></div>
+      ${host?'<p class="hint">VOCÊ É O JOGADOR 1. Pode iniciar sozinho ou aguardar o segundo jogador.</p>':guest?'<p class="hint">VOCÊ É O JOGADOR 2. Aguardando o início da partida.</p>':'<p class="hint">Assista à batalha ao vivo e entre na fila para a próxima partida.</p>'}
+      ${watch?'<button class="big" data-a="salajoin">${tankNet.queued?"VOCÊ ESTÁ NA FILA":"ENTRAR NA PRÓXIMA PARTIDA"}</button>':""}
+      ${host?'<button class="big" data-a="salastart">INICIAR PARTIDA ▶</button>':""}
+      ${guest?'<p class="hint">O jogador 1 vai iniciar quando estiver pronto.</p>':""}
+      <button class="alt" data-a="salacancel">SAIR DA SALA</button>`);
   }
-  function createTankRoom(){if(!("WebSocket"in window)){banner("NAVEGADOR SEM SUPORTE ONLINE",2);return;}closeTankRoom();const bytes=new Uint8Array(8);crypto.getRandomValues(bytes);const room=[...bytes].map(v=>v.toString(16).padStart(2,"0")).join("");tankNet.selfReady=tankNet.peerReady=tankNet.started=false;showOnlineLobby("Criando sala...");tankRoomSocket(room);}
-  function joinTankRoom(room){if(!room||!/^[a-zA-Z0-9_-]{6,32}$/.test(room))return;closeTankRoom();tankNet.selfReady=tankNet.peerReady=tankNet.started=false;showOnlineLobby("Entrando na sala...");tankRoomSocket(room);}
-  function closeTankRoom(){const ws=tankNet.ws;tankNet.ws=null;tankNet.online=false;tankNet.started=false;tankNet.role="";tankNet.room="";tankNet.selfReady=tankNet.peerReady=false;if(ws&&ws.readyState<2)try{ws.close()}catch{}pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.remoteTur=null;pad2.cannon=pad2.mg=pad2.spec=pad2.smoke=false;}
-  function readyTankOnline(){if(!tankNet.ws||tankNet.ws.readyState!==1)return;tankNet.selfReady=true;tankNet.ws.send(JSON.stringify({type:"ready",ready:true}));showOnlineLobby("Prontidão enviada. Aguardando o parceiro.");}
-  function startTankOnline(){if(tankNet.role!=="host"||!tankNet.selfReady||!tankNet.peerReady||!tankNet.ws||tankNet.ws.readyState!==1)return;tankNet.ws.send(JSON.stringify({type:"start-request"}));tankPlayers=2;tStart();}
+  function showSalaWatchBar(){
+    let bar=$("salaWatchBar");
+    if(!bar){
+      bar=document.createElement("div");bar.id="salaWatchBar";
+      bar.style.cssText="position:absolute;z-index:30;top:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid rgba(170,210,120,.65);border-radius:10px;background:rgba(12,22,9,.9);color:#e9f6d8;font:11px monospace;max-width:94%;";
+      const label=document.createElement("span");label.textContent="ESPECTADOR · PARTIDA AO VIVO";bar.appendChild(label);
+      const btn=document.createElement("button");btn.type="button";btn.textContent=tankNet.queued?"NA FILA":"ENTRAR NA PRÓXIMA";btn.style.cssText="padding:8px 10px;border:0;border-radius:7px;background:#8fc64b;color:#14200c;font-weight:bold;";
+      btn.addEventListener("click",queueTankOnline);bar.appendChild(btn);$("stage").appendChild(bar);
+    }
+    const b=bar.querySelector("button");if(b)b.textContent=tankNet.queued?"NA FILA":"ENTRAR NA PRÓXIMA";
+  }
+  function queueTankOnline(){
+    const ws=tankNet.ws;if(!ws||ws.readyState!==1)return;
+    if(tankNet.queued){banner("VOCÊ JÁ ESTÁ NA FILA",1.5);return;}
+    tankNet.queued=true;ws.send(JSON.stringify({type:"queue"}));
+    if(LV&&state==="play"){hideOv();showSalaWatchBar();}else showSalaLobby("Você entrou na fila. Aguarde sua vez.");
+  }
+  function createTankRoom(){
+    if(!("WebSocket"in window)){banner("NAVEGADOR SEM SUPORTE ONLINE",2);return;}
+    closeTankRoom();tankNet.selfReady=false;tankNet.peerReady=false;tankNet.queued=false;
+    showSalaLobby("Conectando à sala pública...");tankRoomSocket();
+  }
+  function joinTankRoom(){createTankRoom();}
+  function closeTankRoom(){
+    const ws=tankNet.ws;tankNet.ws=null;tankNet.online=false;tankNet.started=false;tankNet.role="";tankNet.room="";tankNet.selfReady=tankNet.peerReady=false;tankNet.playerCount=tankNet.spectatorCount=tankNet.queueCount=0;tankNet.queued=false;tankNet.selfOut=false;tankNet.eliminatedSent=false;
+    if(ws&&ws.readyState<2)try{ws.close()}catch{}$("salaWatchBar")?.remove();
+    pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.remoteTur=null;pad2.cannon=pad2.mg=pad2.spec=pad2.smoke=false;
+  }
+  function startTankOnline(){if(tankNet.role!=="host"||!tankNet.ws||tankNet.ws.readyState!==1)return;tankNet.ws.send(JSON.stringify({type:"start-request"}));}
+  function finishSalaRound(won){
+    state="over";tankNet.started=false;engineOff();$("salaWatchBar")?.remove();
+    showOv(`<h2 class="title">${won?"MISSÃO CONCLUÍDA!":"TANQUE DESTRUÍDO"}</h2><p class="sub">${won?"A equipe venceu a fase.":"A batalha terminou."} A próxima partida será organizada pela sala.</p>
+      <div class="res"><div>ABATES<b>${kills}</b></div><div>PONTOS<b>${score}</b></div></div>
+      <button class="big" data-a="salajoin">ENTRAR NA PRÓXIMA PARTIDA</button><button class="alt" data-a="salacancel">SAIR DA SALA</button>`);
+  }
   function sendTankInput(){const ws=tankNet.ws,now=performance.now();if(!ws||ws.readyState!==1||now-tankNet.lastInput<33||ws.bufferedAmount>48000)return;tankNet.lastInput=now;
     let forward=(tkeys.has("w")?1:0)-(tkeys.has("s")?1:0),turn=(tkeys.has("d")?1:0)-(tkeys.has("a")?1:0);
     if(mobileTouch&&Math.hypot(tin.joyX,tin.joyY)>.08){forward=-tin.joyY;turn=tin.joyX;}
@@ -4943,11 +4987,11 @@
     if(a>=1)tankNet.motion=null;
   }
   function applyTankSnapshot(v){
-    if(!v||!v.T||!v.T2)return;
+    if(!v||!v.T)return;
     if(Number.isFinite(v.seq)&&v.seq<=tankNet.lastReceivedSeq)return;
     const motionFrom=tankNet.lastReceivedSeq>0?captureTankMotion():null;
     if(Number.isFinite(v.seq))tankNet.lastReceivedSeq=v.seq;
-    T=v.T;T2=v.T2;
+    T=v.T;T2=v.T2||null;
     if(v.LV)LV=v.LV;
     if(!LV)return;
     if(v.levelState){
@@ -5048,7 +5092,7 @@
   function tUpdate(dt) {
     const st = tStats();
     // COOPERATIVO LOCAL: o segundo controle pilota um segundo tanque independente.
-    if (T2 && state === "play") {
+    if (T2 && T2.hp > 0 && state === "play") {
       const st2={max:Math.round(CHASSIS[tcfg2.chassis].hp*(1+0.2*(lv.armor||0))),speed:CHASSIS[tcfg2.chassis].speed*(1+0.12*(lv.engine||0)),turn:CHASSIS[tcfg2.chassis].turn,dmg:CANNON[tcfg2.cannon].dmg*(1+0.2*(lv.dmg||0)),reload:CANNON[tcfg2.cannon].reload*Math.pow(0.85,lv.reload||0),mgDmg:9*(1+0.3*(lv.mg||0)),mgDuration:20+5*(lv.mg||0)};
       const f2=-pad2.ly, r2=pad2.lx; T2.ang+=(Math.abs(r2)>.18?r2:0)*st2.turn*dt;
       const v2=(Math.abs(f2)>.18?f2:0)*st2.speed*(f2<0?.6:1); T2.vel+=(v2-T2.vel)*Math.min(1,dt*5);
@@ -5834,7 +5878,7 @@
     drawFlag(M, LV.ex, LV.done);
     // linha de mira pontilhada (PC)
     // A mira remota nunca aparece no aparelho do adversário: somente o jogador 2 vê a própria mira.
-    if (tankNet.online && tankNet.role === "guest" && T2 && T2.hp > 0 && state === "play") {
+    if (tankNet.online && (tankNet.role === "guest" || tankNet.role === "spectator") && T2 && T2.hp > 0 && state === "play") {
        ctx.setTransform(M[0], M[1], M[2], M[3], M[4], M[5]);
        ctx.save(); ctx.translate(T2.x, T2.y); ctx.rotate(T2.tur);
        ctx.strokeStyle = "rgba(75,205,255,.98)"; ctx.lineWidth = 2;
@@ -6339,7 +6383,7 @@
     cv.style.width = fxc.style.width = Math.floor(VW * s) + "px";
     cv.style.height = fxc.style.height = Math.floor(VH * s) + "px";
     CSS_S = s;
-    const mobileRenderCap = tankNet.online && tankNet.role === "guest" ? 0.95 : 1.2;
+    const mobileRenderCap = tankNet.online && (tankNet.role === "guest" || tankNet.role === "spectator") ? 0.95 : 1.2;
     const nf = Math.round(Math.min(mobileTouch ? mobileRenderCap : 1.6, s * dpr) * 20) / 20; // menor resolução apenas no convidado mobile online
     if (nf !== FS || !vign || cv.width !== Math.round(VW * nf)) {
       FS = nf;
@@ -6351,12 +6395,11 @@
   const ro = new ResizeObserver(fit);
   ro.observe($("stage"));
   fit();
-  const targetFrameMs = mobileTouch && !(MODE === "tank" && tankNet.online && tankNet.role === "guest") ? 1000 / 30 : 1000 / 60;
+  const frameBudgetMs = () => mobileTouch && !(MODE === "tank" && tankNet.online && (tankNet.role === "guest" || tankNet.role === "spectator")) ? 1000 / 30 : 1000 / 60;
   let last = performance.now();
   function frame(now) {
-    // Volta a 30 FPS no celular; os snapshots são interpolados entre chegadas
-    // para não deixar o movimento preso à frequência da rede.
-    const frameBudget = targetFrameMs;
+    // Recalcula o limite ao entrar no multiplayer, não apenas ao abrir a página.
+    const frameBudget = frameBudgetMs();
     if (now - last < frameBudget - 1) {
       requestAnimationFrame(frame);
       return;
@@ -6368,10 +6411,12 @@
       slowT -= rdt;
       dt *= 0.3;
     }
-    if (state === "play") for (let i = 0; i < spd; i++) { if (MODE === "tank" && tankNet.online && tankNet.role === "guest") sendTankInput(); else MODE === "tank" ? tUpdate(dt) : update(dt); }
+    if (state === "play") for (let i = 0; i < spd; i++) { if (MODE === "tank" && tankNet.online && tankNet.role === "guest") sendTankInput(); else if (MODE === "tank" && tankNet.online && tankNet.role === "spectator") {} else MODE === "tank" ? tUpdate(dt) : update(dt); }
     if (MODE === "tank" && tankNet.online && tankNet.role === "host" && state === "play" && now - tankNet.lastSnapshot > 140) sendTankSnapshot();
-    if (MODE === "tank" && tankNet.online && tankNet.role === "guest") { updateTankMotion(now); predictGuestTank(rdt); }
-    if (MODE === "tank" && tankNet.online && tankNet.role === "guest" && T2) { const [gx,gy]=wiso(T2.x+Math.cos(T2.tur)*25,T2.y+Math.sin(T2.tur)*25); cam.x+=(gx-VIEW.w*.5-cam.x)*Math.min(1,dt*5); cam.y+=(gy-VIEW.h*.55-cam.y)*Math.min(1,dt*5); }
+    if(MODE==="tank"&&tankNet.online&&tankNet.role==="guest"&&T2&&T2.hp<=0&&!tankNet.eliminatedSent){tankNet.eliminatedSent=true;tankNet.ws?.send(JSON.stringify({type:"eliminated",slot:2}));tankNet.role="spectator";showSalaWatchBar();}
+    if(MODE==="tank"&&tankNet.online&&tankNet.role==="host"&&T&&T.hp<=0&&T2&&T2.hp>0&&!tankNet.selfOut){tankNet.selfOut=true;tankNet.ws?.send(JSON.stringify({type:"eliminated",slot:1}));showSalaWatchBar();}
+    if (MODE === "tank" && tankNet.online && (tankNet.role === "guest" || tankNet.role === "spectator")) { updateTankMotion(now); if(tankNet.role==="guest")predictGuestTank(rdt); }
+    if (MODE === "tank" && tankNet.online && (tankNet.role === "guest" || tankNet.role === "spectator") && T) { const follow=tankNet.role==="guest"&&T2?T2:(T2&&T2.hp>0?T2:T); const [gx,gy]=wiso(follow.x+Math.cos(follow.tur)*25,follow.y+Math.sin(follow.tur)*25); cam.x+=(gx-VIEW.w*.5-cam.x)*Math.min(1,dt*5); cam.y+=(gy-VIEW.h*.55-cam.y)*Math.min(1,dt*5); }
     if (state !== "pause") for (let i = 0; i < (state === "play" ? spd : 1); i++) stepFx(dt);
     trauma = Math.max(0, trauma - rdt * 1.3);
     flashA = Math.max(0, flashA - rdt * 2.2);
@@ -6407,7 +6452,7 @@
   $("banner").classList.remove("show");
   showMenu();
   const invitedRoom = new URLSearchParams(location.search).get("tankRoom");
-  if (invitedRoom) setTimeout(() => joinTankRoom(invitedRoom), 250);
+  if (invitedRoom) history.replaceState(null,"",location.pathname+location.hash);
   requestAnimationFrame(frame);
   syncFromServer();
   var reloaded = false; // recarrega uma vez quando uma versão nova do app assume
