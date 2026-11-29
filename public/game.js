@@ -3503,7 +3503,11 @@
     for (let h = 0; h <= 2.5; h += 0.5) {
       lay(h);
       c.fillStyle = h < 2.5 ? "#121510" : "#2a2d22";
-      for (const s of [-1, 1]) c.fillRect(-L / 2 - 1, s * (W / 2 - tw / 2) - tw / 2, L + 2, tw);
+      for (const s of [-1, 1]) {
+        const ty=s*(W/2-tw/2)-tw/2;
+        if(cfg.chassis==="abrams"&&c.roundRect){c.beginPath();c.roundRect(-L/2-1,ty,L+2,tw,tw/2);c.fill();}
+        else c.fillRect(-L/2-1,ty,L+2,tw);
+      }
     }
     lay(2.5);
     // Rodagem aparente: roletes, cubos e elos individuais animados pela fase das esteiras.
@@ -3543,12 +3547,15 @@
     const hullShape = () => {
       c.beginPath();
       if (cfg.chassis === "abrams") {
-        c.moveTo(-L / 2 + 1, -W / 2 + 2);
-        c.lineTo(L / 2 - 7, -W / 2 + 2);
-        c.lineTo(L / 2, -W / 2 + 6);
-        c.lineTo(L / 2, W / 2 - 6);
-        c.lineTo(L / 2 - 7, W / 2 - 2);
-        c.lineTo(-L / 2 + 1, W / 2 - 2);
+        // Casco do Abrams com nariz em cunha, ombros arredondados e traseira suavizada.
+        c.moveTo(-L / 2 + 1.8, -W / 2 + 3.2);
+        c.quadraticCurveTo(-L / 2 + .2, -W / 2 + 3.2, -L / 2 + .2, -W / 2 + 5.2);
+        c.lineTo(-L / 2 + .2, W / 2 - 5.2);
+        c.quadraticCurveTo(-L / 2 + .2, W / 2 - 3.2, -L / 2 + 1.8, W / 2 - 3.2);
+        c.lineTo(L / 2 - 8.2, W / 2 - 3.2);
+        c.quadraticCurveTo(L / 2 - 2.2, W / 2 - 2.4, L / 2, W / 2 - 6.4);
+        c.lineTo(L / 2, -W / 2 + 6.4);
+        c.quadraticCurveTo(L / 2 - 2.2, -W / 2 + 2.4, L / 2 - 8.2, -W / 2 + 3.2);
       } else {
         c.moveTo(-L / 2 + 0.5, -W / 2 + 2);
         c.lineTo(L / 2 - 3, -W / 2 + 2);
@@ -3605,14 +3612,23 @@
       if (cfg.chassis === "humvee") {
         c.moveTo(-R*1.2,-R*.55); c.lineTo(-R*.7,-R*.78); c.lineTo(R*.85,-R*.7); c.lineTo(R*1.15,-R*.38); c.lineTo(R*1.15,R*.38); c.lineTo(R*.85,R*.7); c.lineTo(-R*.7,R*.78); c.lineTo(-R*1.2,R*.55);
       } else if (cfg.chassis === "abrams") {
-        c.moveTo(-R * 1.5, -R * 0.72);
-        c.lineTo(-R * 0.95, -R * 1.02);
-        c.lineTo(R * 0.72, -R * 0.92);
-        c.lineTo(R * 1.42, -R * 0.48);
-        c.lineTo(R * 1.42, R * 0.48);
-        c.lineTo(R * 0.72, R * 0.92);
-        c.lineTo(-R * 0.95, R * 1.02);
-        c.lineTo(-R * 1.5, R * 0.72);
+        // Torre larga do M1: frente inclinada, laterais com transição curva e traseira larga.
+        c.moveTo(-R * 1.48, -R * .58);
+        c.quadraticCurveTo(-R * 1.5, -R * .78, -R * 1.22, -R * .88);
+        c.lineTo(-R * .82, -R * 1.02);
+        c.quadraticCurveTo(-R * .68, -R * 1.08, -R * .48, -R * 1.06);
+        c.lineTo(R * .58, -R * .94);
+        c.quadraticCurveTo(R * .92, -R * .91, R * 1.16, -R * .72);
+        c.lineTo(R * 1.42, -R * .48);
+        c.quadraticCurveTo(R * 1.52, -R * .38, R * 1.52, 0);
+        c.quadraticCurveTo(R * 1.52, R * .38, R * 1.42, R * .48);
+        c.lineTo(R * 1.16, R * .72);
+        c.quadraticCurveTo(R * .92, R * .91, R * .58, R * .94);
+        c.lineTo(-R * .48, R * 1.06);
+        c.quadraticCurveTo(-R * .68, R * 1.08, -R * .82, R * 1.02);
+        c.lineTo(-R * 1.22, R * .88);
+        c.quadraticCurveTo(-R * 1.5, R * .78, -R * 1.48, R * .58);
+        c.closePath();
       } else {
         c.moveTo(-R * 1.45, -R * 0.7);
         c.lineTo(-R * 0.3, -R * 0.95);
@@ -3635,7 +3651,17 @@
     camo(turShape, [R * 1.2, R * 0.9], 1);
     c.strokeStyle = "#11160f"; c.lineWidth = 1.35; turShape(); c.stroke();
     c.strokeStyle = "rgba(220,222,174,.42)"; c.lineWidth = .6;
-    c.beginPath(); c.moveTo(-R * .9, -R * .83); c.lineTo(R * .65, -R * .77); c.stroke();
+    c.beginPath(); c.moveTo(-R * .9, -R * .83); c.quadraticCurveTo(-R * .15,-R * 1.02,R * .65,-R * .77); c.stroke();
+    if(cfg.chassis==="abrams"){
+      // Facetas de blindagem, filetes de luz e painéis de acesso da torre.
+      c.strokeStyle="rgba(8,12,8,.52)";c.lineWidth=.8;
+      c.beginPath();c.moveTo(-R*1.08,-R*.68);c.lineTo(-R*.72,-R*.86);c.lineTo(R*.48,-R*.76);c.stroke();
+      c.strokeStyle="rgba(225,230,185,.24)";c.lineWidth=.55;
+      c.beginPath();c.moveTo(-R*.78,R*.82);c.quadraticCurveTo(R*.18,R*.98,R*1.12,R*.62);c.stroke();
+      c.fillStyle="rgba(8,12,8,.26)";
+      c.fillRect(-R*.92,-R*.34,R*.22,R*.68);
+      c.fillRect(R*.88,-R*.24,R*.12,R*.48);
+    }
     // Rebites na torre e placa frontal do mantelete.
     c.fillStyle = "rgba(8,11,8,.75)";
     for (const side of [-1, 1]) for (let k = 0; k < 4; k++) {
