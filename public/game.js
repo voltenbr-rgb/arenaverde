@@ -3941,8 +3941,8 @@
     (FS * ISO.ry) / CELL,
     (-FS * ISO.cx) / CELL,
     (-FS * ISO.cy) / CELL,
-    -cam.x * FS,
-    -cam.y * FS,
+    (FS * LV.W * ISO.cx) / CELL - cam.x * FS,
+    (FS * LV.W * ISO.cy) / CELL - cam.y * FS,
   ] : [
     (FS * ISO.cx) / CELL,
     (FS * ISO.cy) / CELL,
