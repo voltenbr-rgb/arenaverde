@@ -3946,7 +3946,7 @@
   // no próprio projetor isométrico, mantendo a física e as colisões no mesmo espaço lógico.
   const wiso = (x, y) => {
     const dir = LV?.M?.direction;
-    if (dir === "up") { const mx = LV.W - y, my = x; return [(mx * ISO.cx + my * ISO.rx) / CELL, (mx * ISO.cy + my * ISO.ry) / CELL]; }
+    if (dir === "up" || dir === "left") { const mx = LV.W - y, my = x; return [(mx * ISO.cx + my * ISO.rx) / CELL, (mx * ISO.cy + my * ISO.ry) / CELL]; }
     return [(x * ISO.cx + y * ISO.rx) / CELL, (x * ISO.cy + y * ISO.ry) / CELL];
   };
   // tela do mundo -> mundo
@@ -3954,7 +3954,7 @@
     const det = ISO.cx * ISO.ry - ISO.rx * ISO.cy;
     const mx = ((ISO.ry * sx - ISO.rx * sy) / det) * CELL, my = ((-ISO.cy * sx + ISO.cx * sy) / det) * CELL;
     const dir = LV?.M?.direction;
-    if (dir === "up") return { x: my, y: LV.W - mx };
+    if (dir === "up" || dir === "left") return { x: my, y: LV.W - mx };
     return { x: mx, y: my };
   };
   // ponto do mundo -> espaço dos efeitos (tela do mundo ÷ K)
@@ -3966,10 +3966,10 @@
     const det = ISO.cx * ISO.ry - ISO.rx * ISO.cy;
     const mx = (ISO.ry * dx - ISO.rx * dy) / det;
     const my = (-ISO.cy * dx + ISO.cx * dy) / det;
-    if (LV?.M?.direction === "up") return Math.atan2(-mx, my);
+    if (LV?.M?.direction === "up" || LV?.M?.direction === "left") return Math.atan2(-mx, my);
     return Math.atan2(my, mx);
   };
-  const groundM = () => LV?.M?.direction === "up" ? [
+  const groundM = () => LV?.M?.direction === "up" || LV?.M?.direction === "left" ? [
     (FS * ISO.rx) / CELL,
     (FS * ISO.ry) / CELL,
     (-FS * ISO.cx) / CELL,
