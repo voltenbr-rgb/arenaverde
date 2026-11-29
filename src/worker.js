@@ -184,7 +184,7 @@ export class TankRoom {
       for (const peer of all) peer.send(JSON.stringify({ type: "start" }));
       return;
     }
-    if (data.type === "input" || data.type === "snapshot") {
+    if (data.type === "input" || data.type === "snapshot" || data.type === "ended") {
       const payload = JSON.stringify(data);
       for (const peer of peers) peer.send(payload);
     }
