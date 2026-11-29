@@ -3340,7 +3340,7 @@
     pesado: { n: "Pesado", hp: 520, speed: 36, turn: 1.8, L: 32, W: 21, desc: "Muita blindagem, lento" },
     abrams: { n: "M1 Abrams", hp: 620, speed: 44, turn: 2.0, L: 34, W: 22, desc: "Tanque de batalha americano · blindagem pesada e alta mobilidade" },
     leopard: { n: "Leopard 2", hp: 640, speed: 46, turn: 1.95, L: 36, W: 23, desc: "Tanque alemão · torre angular, sete rodas por lado e blindagem composta" },
-    merkava: { n: "Merkava Mk.4", hp: 820, speed: 33, turn: 1.62, L: 40, W: 25, desc: "Tanque israelense superpesado · blindagem reforçada, canhão de alto impacto e duas metralhadoras" },
+    merkava: { n: "Merkava Mk.4", hp: 820, speed: 44, turn: 1.62, L: 40, W: 25, desc: "Tanque israelense superpesado · blindagem reforçada, canhão de alto impacto e duas metralhadoras" },
     humvee: { n: "Humvee", hp: 310, speed: 68, turn: 3.25, L: 30, W: 18, desc: "Veículo militar leve · muito ágil, rápido e com blindagem reduzida" },
   };
   // melhorias compradas na oficina entre as ondas (valem só na partida)
