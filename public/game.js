@@ -4138,7 +4138,7 @@
       x: startX,
       y: roadY(startX),
       ang: reverseRoute ? Math.PI : 0,
-      tur: 0,
+      tur: reverseRoute ? Math.PI : 0,
       vel: 0,
       hp: st.max,
       cd: 0.5,
