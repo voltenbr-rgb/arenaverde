@@ -6261,7 +6261,12 @@
       cv.style.width = fxc.style.width = aw + "px";
       cv.style.height = fxc.style.height = ah + "px";
       CSS_S = s;
-      const nf = Math.round(Math.min(mobileTouch ? 1.0 : 1.6, s * dpr) * 20) / 20;
+      // O convidado online recebe snapshots frequentes e desenha o mundo remoto.
+      // Limitar o buffer do canvas reduz bastante o custo de composição no celular,
+      // sem alterar a resolução do jogador solo nem a do computador.
+      const mobileOnlineGuest = mobileTouch && tankNet.online && tankNet.role === "guest";
+      const renderCap = mobileOnlineGuest ? 0.72 : mobileTouch ? 1.0 : 1.6;
+      const nf = Math.round(Math.min(renderCap, s * dpr) * 20) / 20;
       if (nf !== FS || !vign || cv.width !== Math.round(vw * nf) || cv.height !== Math.round(vh * nf)) {
         FS = nf;
         fxc.width = cv.width = Math.round(vw * FS);
@@ -6292,7 +6297,11 @@
   const targetFrameMs = mobileTouch ? 1000 / 30 : 1000 / 60;
   let last = performance.now();
   function frame(now) {
-    if (now - last < targetFrameMs - 1) {
+    // O convidado mobile faz composição de um mundo recebido pela rede.
+    // 24 FPS evita disputar CPU/GPU com a decodificação dos snapshots.
+    const frameBudget = mobileTouch && MODE === "tank" && tankNet.online && tankNet.role === "guest"
+      ? 1000 / 24 : targetFrameMs;
+    if (now - last < frameBudget - 1) {
       requestAnimationFrame(frame);
       return;
     }
