@@ -15,7 +15,7 @@
     <meta name="apple-mobile-web-app-title" content="Arena Verde" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="style.css?v=27" />
+    <link rel="stylesheet" href="style.css?v=28" />
     <link rel="stylesheet" href="region-manager.css?v=1" />
   </head>
   <body>
@@ -66,6 +66,7 @@
           </div>
           <div class="tbtns2" data-drag="extra"><button id="tbSpec" aria-label="Usar arma especial">🚀<small>ESPECIAL</small></button><button id="tbSmoke" aria-label="Soltar fumaça">☁<small>FUMAÇA</small></button><button id="tbMine" aria-label="Colocar mina">✹<small>MINA</small></button><button id="tbSoldiers" class="soldier-call" aria-label="Chamar dois soldados aliados">🪖<small>SOLDADOS 0 · 0/2</small></button><button id="tbSwap" aria-label="Alternar arma">⇄</button></div>
           <button id="tOptions" aria-label="Opções dos controles">⚙</button>
+          <div id="hudModeActions"><button id="ctlEditQuick" type="button">EDITAR HUD</button><button id="ctlPlayQuick" type="button" hidden>VOLTAR A JOGAR</button></div>
           <section id="tOptionsPanel" hidden>
             <header><b>CONTROLES</b><button id="ctlClose" aria-label="Fechar opções">×</button></header>
             <label>Visibilidade<input id="ctlOpacity" type="range" min="15" max="100" value="78"></label>
@@ -78,10 +79,10 @@
         </div>
         <button id="tpause" aria-label="Pausar">II</button>
         <div id="tkeys">
-          W/S FRENTE-RÉ · A/D GIRAR · SETAS/MOUSE TORRETA · ESPAÇO CANHÃO · SHIFT METRALHADORA · E / L1 ESPECIAL · Q / L2 FUMAÇA
-          · TAB TROCA (CONTROLE: DIRECIONAL ←/→) · CELULAR: SETAS PARA MOVIMENTAR E GIRAR TORRETA
+          W/S FRENTE-RÉ · A/D GIRAR · MOUSE MIRA · SETAS TORRETA · ESPAÇO CANHÃO · SHIFT METRALHADORA · E ESPECIAL · Q FUMAÇA · TAB TROCAR · C CENTRALIZAR
         </div>
         <div id="rotate">↻ GIRE O CELULAR PARA JOGAR MELHOR</div>
+        <div id="dkeys">ATALHOS · 1–6 CARTAS · Q/0 PÁ · P/ESPAÇO PAUSAR · F VELOCIDADE · ESC CANCELAR</div>
         <div id="bossbar" hidden>
           <span>CHEFÃO METRALHADORA</span>
           <div><i id="bossfill"></i></div>
@@ -112,6 +113,6 @@
     </section>
 
     <script src="region-manager.js?v=2" defer></script>
-    <script src="game.js?v=60" defer></script>
+    <script src="game.js?v=61" defer></script>
   </body>
 </html>

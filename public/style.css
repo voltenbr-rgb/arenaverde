@@ -1522,3 +1522,31 @@ body.tank-spectator #tctl, body.tank-spectator #tpause, body.tank-spectator #tke
   body:not(.tank) #deck .card .st { grid-column:2; grid-row:3; }
   body:not(.tank) #deck .card .hpb { display:none; }
 }
+
+
+/* Check-up UX: atalhos no PC e modos do HUD separados no celular. */
+#dkeys{display:none}
+@media screen and (min-width:760px) and (min-height:420px){
+  body:not(.tank) #dkeys{
+    display:block;position:absolute;left:50%;bottom:8px;transform:translateX(-50%);
+    z-index:3;padding:7px 10px;border:1px solid #627d3e;border-radius:6px;
+    background:rgba(8,13,5,.82);color:#dce9c3;font:700 10px/1.3 Arial,sans-serif;
+    white-space:nowrap;pointer-events:none;text-shadow:0 1px 2px #000;
+  }
+  body.tank #tkeys{font:700 10px/1.4 Arial,sans-serif;letter-spacing:.2px}
+}
+body.tank #dkeys{display:none!important}
+#hudModeActions{display:none}
+html.mobile-controls body.tank #hudModeActions{
+  display:flex;position:absolute;top:max(12px,env(safe-area-inset-top));
+  left:58px;z-index:9;gap:7px;pointer-events:auto;
+}
+html.mobile-controls body.tank #hudModeActions button{
+  min-height:38px;padding:0 12px;border:2px solid #d8efb7;border-radius:9px;
+  background:#1c3519ed;color:#fff;font:800 10px Arial,sans-serif;
+  box-shadow:0 3px 10px #000b;touch-action:manipulation;
+}
+html.mobile-controls body.tank #hudModeActions button:last-child{
+  background:#17547aef;border-color:#b8eaff;
+}
+html.mobile-controls body.tank #hudModeActions button[hidden]{display:none!important}
