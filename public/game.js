@@ -4878,7 +4878,7 @@
       T,T2,
       LV:includeLevel?LV:undefined,
       levelState,
-      tz,tSoldiers,soldierCharges,tp,zp,tdrops,tmines,
+      tz,tSoldiers,soldierCharges,tp,zp,tdrops,tmines,clouds,
       acc,accCd,accCd2,specSel,specSel2,money,score,kills,wave,waveState,camp,tcfg,tcfg2
     };
     try{
@@ -4906,9 +4906,9 @@
         LV.sleepers.forEach((s,i)=>{s.woke=!!v.levelState.sleepers[i];});
       LV.done=!!v.levelState.done;
     }
-    tz=v.tz||[];tSoldiers=v.tSoldiers||[];soldierCharges=v.soldierCharges||0;tp=v.tp||[];zp=v.zp||[];tdrops=v.tdrops||[];tmines=v.tmines||[];
-    // Corpos, nuvens e marcas no chão são efeitos cosméticos locais; não trafegam pela rede.
-    tcorpse=[];tdec=[];clouds=[];
+    tz=v.tz||[];tSoldiers=v.tSoldiers||[];soldierCharges=v.soldierCharges||0;tp=v.tp||[];zp=v.zp||[];tdrops=v.tdrops||[];tmines=v.tmines||[];clouds=v.clouds||[];
+    // Corpos e marcas no chão são efeitos cosméticos locais; não trafegam pela rede.
+    tcorpse=[];tdec=[];
     if(v.acc)acc=v.acc;if(v.accCd)accCd=v.accCd;if(v.accCd2)accCd2=v.accCd2;if(v.specSel)specSel=v.specSel;if(v.specSel2)specSel2=v.specSel2;
     if(Number.isFinite(v.money))money=v.money;if(Number.isFinite(v.score))score=v.score;if(Number.isFinite(v.kills))kills=v.kills;if(Number.isFinite(v.wave))wave=v.wave;
     if(v.waveState)waveState=v.waveState;if(v.camp)camp=v.camp;if(v.tcfg)tcfg=v.tcfg;if(v.tcfg2)tcfg2=v.tcfg2;
