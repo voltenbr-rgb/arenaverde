@@ -2499,15 +2499,6 @@
     if (ghost) push(ghost.x, ghost.row, () => drawUnit(ghost, true), 0.1);
     list.sort((a, b) => a.d - b.d);
     for (const it of list) it.f();
-     if (tankNet.online && T2) {
-       ctx.setTransform(FS, 0, 0, FS, 0, 0); ctx.font = "bold 10px Arial"; ctx.textAlign = "center";
-       for (const [tank, label, color] of [[T, "JOGADOR 1", "#ffe28a"], [T2, "JOGADOR 2", "#75d8ff"]]) {
-         const [px, py] = wiso(tank.x, tank.y); const x = px - cam.x, y = py - cam.y - 25 * K;
-         ctx.fillStyle = "rgba(8,13,7,.82)"; ctx.fillRect(x - 34, y - 10, 68, 15);
-         ctx.fillStyle = color; ctx.fillText(label, x, y + 1);
-       }
-       ctx.textAlign = "start";
-     }
     for (const p of proj) drawProjectile(p);
     // partículas em pixel (cápsulas, moedas, poeira) — espaço dos efeitos
     ctx.setTransform(FS * K, 0, 0, FS * K, 0, 0);
@@ -5737,12 +5728,13 @@
     }
     drawFlag(M, LV.ex, LV.done);
     // linha de mira pontilhada (PC)
-    if (tankNet.online && T2 && T2.hp > 0 && state === "play") {
+    // A mira remota nunca aparece no aparelho do adversário: somente o jogador 2 vê a própria mira.
+    if (tankNet.online && tankNet.role === "guest" && T2 && T2.hp > 0 && state === "play") {
        ctx.setTransform(M[0], M[1], M[2], M[3], M[4], M[5]);
        ctx.save(); ctx.translate(T2.x, T2.y); ctx.rotate(T2.tur);
-       ctx.strokeStyle = "rgba(75,205,255,.95)"; ctx.lineWidth = 1.6;
-       ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(145, 0); ctx.stroke(); ctx.setLineDash([]);
-       ctx.translate(145, 0); ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.moveTo(-11, 0); ctx.lineTo(-4, 0); ctx.moveTo(4, 0); ctx.lineTo(11, 0); ctx.moveTo(0, -11); ctx.lineTo(0, -4); ctx.moveTo(0, 4); ctx.lineTo(0, 11); ctx.stroke(); ctx.restore();
+       ctx.strokeStyle = "rgba(75,205,255,.98)"; ctx.lineWidth = 2;
+       ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(118, 0); ctx.stroke(); ctx.setLineDash([]);
+       ctx.translate(118, 0); ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.moveTo(-13, 0); ctx.lineTo(-4, 0); ctx.moveTo(4, 0); ctx.lineTo(13, 0); ctx.moveTo(0, -13); ctx.lineTo(0, -4); ctx.moveTo(0, 4); ctx.lineTo(0, 13); ctx.stroke(); ctx.restore();
      }
      if (!tin.touch && state === "play") {
       ctx.setTransform(M[0], M[1], M[2], M[3], M[4], M[5]);
@@ -5898,6 +5890,17 @@
     for (const m of tmines) push(m.x, m.y, () => drawMine(M, m), -2);
     list.sort((a, b) => a.d - b.d);
     for (const it of list) it.f();
+    // Identificação acima dos tanques no Modo Tanque online.
+    if (tankNet.online && T2) {
+      ctx.setTransform(FS, 0, 0, FS, 0, 0); ctx.font = "bold 11px Arial"; ctx.textAlign = "center";
+      for (const [tank, label, color] of [[T, "JOGADOR 1", "#ffe28a"], [T2, "JOGADOR 2", "#75d8ff"]]) {
+        const [px, py] = wiso(tank.x, tank.y); const x = px - cam.x, y = py - cam.y - 25 * K;
+        if (x < -45 || x > VIEW.w + 45 || y < -20 || y > VIEW.h + 20) continue;
+        ctx.fillStyle = "rgba(8,13,7,.86)"; ctx.fillRect(x - 39, y - 11, 78, 16);
+        ctx.fillStyle = color; ctx.fillText(label, x, y + 1);
+      }
+      ctx.textAlign = "start";
+    }
     // projéteis com brilho
     scr();
     ctx.globalCompositeOperation = "lighter";
