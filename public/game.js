@@ -5350,7 +5350,8 @@
       }
     }
     // --- câmera segue o tanque, olhando um pouco para a frente
-    const fx=tankNet.online&&tankNet.role==="guest"&&T2?T2.x:T2&&T2.hp>0?(T.x+T2.x)/2:T.x, fy=tankNet.online&&tankNet.role==="guest"&&T2?T2.y:T2&&T2.hp>0?(T.y+T2.y)/2:T.y;
+    const cameraTank=tankNet.online?(tankNet.role==="guest"&&T2?T2:T):(T2&&T2.hp>0?null:T);
+    const fx=cameraTank?(cameraTank.x+Math.cos(cameraTank.tur)*25):(T2&&T2.hp>0?(T.x+T2.x)/2:T.x), fy=cameraTank?(cameraTank.y+Math.sin(cameraTank.tur)*25):(T2&&T2.hp>0?(T.y+T2.y)/2:T.y);
     const [sx, sy] = wiso(fx + Math.cos(T.tur) * 25, fy + Math.sin(T.tur) * 25);
     cam.x += (sx - VIEW.w * 0.5 - cam.x) * Math.min(1, dt * 3);
     cam.y += (sy - VIEW.h * 0.55 - cam.y) * Math.min(1, dt * 3);
