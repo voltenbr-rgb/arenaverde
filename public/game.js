@@ -4845,7 +4845,7 @@
       } else if(m.type==="snapshot"&&(tankNet.role==="guest"||tankNet.role==="spectator")){
         applyTankSnapshot(m.value);if(tankNet.role==="spectator"){hideOv();showSalaWatchBar();}
       } else if(m.type==="snapshot-request"&&tankNet.role==="host"){tankNet.levelSent=false;tankNet.lastSnapshot=0;}
-      else if(m.type==="ended"){tankNet.role="spectator";tankNet.started=false;tankNet.queued=false;finishSalaRound(!!m.won);}
+      else if(m.type==="ended"){tankNet.role="spectator";tankNet.started=false;finishSalaRound(!!m.won);}
       else if(m.type==="player-left"&&tankNet.role==="host"){pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.remoteTur=null;pad2.cannon=pad2.mg=pad2.spec=pad2.smoke=false;tankNet.playerCount=1;}
       else if(m.type==="eliminated"&&tankNet.role==="host"&&m.slot===2){pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.remoteTur=null;pad2.cannon=pad2.mg=pad2.spec=pad2.smoke=false;}
       else if(m.type==="error")showSalaLobby(m.message||"Não foi possível entrar na sala.");
@@ -6383,7 +6383,7 @@
     cv.style.width = fxc.style.width = Math.floor(VW * s) + "px";
     cv.style.height = fxc.style.height = Math.floor(VH * s) + "px";
     CSS_S = s;
-    const mobileRenderCap = tankNet.online && (tankNet.role === "guest" || tankNet.role === "spectator") ? 0.95 : 1.2;
+    const mobileRenderCap = tankNet.online ? 0.95 : 1.2;
     const nf = Math.round(Math.min(mobileTouch ? mobileRenderCap : 1.6, s * dpr) * 20) / 20; // menor resolução apenas no convidado mobile online
     if (nf !== FS || !vign || cv.width !== Math.round(VW * nf)) {
       FS = nf;
@@ -6395,7 +6395,7 @@
   const ro = new ResizeObserver(fit);
   ro.observe($("stage"));
   fit();
-  const frameBudgetMs = () => mobileTouch && !(MODE === "tank" && tankNet.online && (tankNet.role === "guest" || tankNet.role === "spectator")) ? 1000 / 30 : 1000 / 60;
+  const frameBudgetMs = () => mobileTouch && !(MODE === "tank" && tankNet.online) ? 1000 / 30 : 1000 / 60;
   let last = performance.now();
   function frame(now) {
     // Recalcula o limite ao entrar no multiplayer, não apenas ao abrir a página.
