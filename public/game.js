@@ -3054,7 +3054,6 @@
       state = "menu";
       $("banner").classList.remove("show");
       showMenu();
-  updateRotateGate();
     } else if (k === "send") {
       const v = (($("nm") && $("nm").value) || "")
         .trim()
@@ -6693,6 +6692,7 @@
   state = "menu";
   $("banner").classList.remove("show");
   showMenu();
+  updateRotateGate();
   const invitedRoom = new URLSearchParams(location.search).get("tankRoom");
   if (invitedRoom) history.replaceState(null,"",location.pathname+location.hash);
   requestAnimationFrame(frame);
