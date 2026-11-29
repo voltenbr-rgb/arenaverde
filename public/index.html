@@ -15,7 +15,7 @@
     <meta name="apple-mobile-web-app-title" content="Arena Verde" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="style.css?v=23" />
+    <link rel="stylesheet" href="style.css?v=24" />
     <link rel="stylesheet" href="region-manager.css?v=1" />
   </head>
   <body>
@@ -89,6 +89,15 @@
       </main>
       <footer id="deck" class="plate"></footer>
     </div>
+    <section id="rotateGate" class="rotate-gate" hidden role="dialog" aria-modal="true" aria-labelledby="rotateGateTitle">
+      <div class="rotate-gate-card">
+        <div class="rotate-phone" aria-hidden="true"><span></span></div>
+        <h1 id="rotateGateTitle">ARENA VERDE</h1>
+        <p>Para jogar no celular, vire a tela para o modo horizontal.</p>
+        <button id="rotateGateButton" type="button">↻ GIRAR E ENTRAR</button>
+        <small id="rotateGateHint">Toque no botão e mantenha o celular deitado.</small>
+      </div>
+    </section>
     <div id="ov"><div class="panel plate" id="panel"></div></div>
     <div id="cardv" hidden role="dialog" aria-label="Carta"><img alt="" /><span>TOQUE PARA FECHAR</span></div>
     <section id="regionManager" hidden aria-hidden="true" aria-label="Gerenciador de regiões">
@@ -103,6 +112,6 @@
     </section>
 
     <script src="region-manager.js?v=2" defer></script>
-    <script src="game.js?v=53" defer></script>
+    <script src="game.js?v=54" defer></script>
   </body>
 </html>

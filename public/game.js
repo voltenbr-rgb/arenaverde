@@ -4223,6 +4223,34 @@
     lock();
     try { const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) { const p = el.requestFullscreen({ navigationUI: "hide" }); if (p && p.then) p.then(lock).catch(() => {}); } } catch (e) {}
   }
+  function updateRotateGate() {
+    const gate = $("rotateGate");
+    if (!gate || !matchMedia("(pointer: coarse)").matches) return;
+    const landscape = matchMedia("(orientation: landscape)").matches;
+    gate.hidden = landscape;
+    document.body.classList.toggle("needs-landscape", !landscape);
+  }
+  async function enterLandscapeFromGate() {
+    const hint = $("rotateGateHint");
+    try {
+      const el = document.documentElement;
+      if (!document.fullscreenElement && el.requestFullscreen) {
+        await el.requestFullscreen({ navigationUI: "hide" });
+      }
+    } catch (e) {}
+    try {
+      if (screen.orientation?.lock) await screen.orientation.lock("landscape");
+    } catch (e) {}
+    updateRotateGate();
+    if (matchMedia("(orientation: portrait)").matches && hint) {
+      hint.textContent = "Seu navegador não permitiu girar automaticamente. Vire o celular de lado para continuar.";
+    }
+  }
+  const rotateGateButton = $("rotateGateButton");
+  if (rotateGateButton) rotateGateButton.addEventListener("click", enterLandscapeFromGate);
+  addEventListener("orientationchange", () => setTimeout(updateRotateGate, 120));
+  addEventListener("resize", updateRotateGate);
+  document.addEventListener("fullscreenchange", updateRotateGate);
   function goFullscreen() { requestLandscape(); }
   function tStart() {
     MODE = "tank";
@@ -6664,6 +6692,7 @@
   state = "menu";
   $("banner").classList.remove("show");
   showMenu();
+  updateRotateGate();
   const invitedRoom = new URLSearchParams(location.search).get("tankRoom");
   if (invitedRoom) history.replaceState(null,"",location.pathname+location.hash);
   requestAnimationFrame(frame);
