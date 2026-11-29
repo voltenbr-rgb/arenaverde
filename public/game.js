@@ -2499,6 +2499,15 @@
     if (ghost) push(ghost.x, ghost.row, () => drawUnit(ghost, true), 0.1);
     list.sort((a, b) => a.d - b.d);
     for (const it of list) it.f();
+     if (tankNet.online && T2) {
+       ctx.setTransform(FS, 0, 0, FS, 0, 0); ctx.font = "bold 10px Arial"; ctx.textAlign = "center";
+       for (const [tank, label, color] of [[T, "JOGADOR 1", "#ffe28a"], [T2, "JOGADOR 2", "#75d8ff"]]) {
+         const [px, py] = wiso(tank.x, tank.y); const x = px - cam.x, y = py - cam.y - 25 * K;
+         ctx.fillStyle = "rgba(8,13,7,.82)"; ctx.fillRect(x - 34, y - 10, 68, 15);
+         ctx.fillStyle = color; ctx.fillText(label, x, y + 1);
+       }
+       ctx.textAlign = "start";
+     }
     for (const p of proj) drawProjectile(p);
     // partículas em pixel (cápsulas, moedas, poeira) — espaço dos efeitos
     ctx.setTransform(FS * K, 0, 0, FS * K, 0, 0);
@@ -3346,7 +3355,7 @@
   let tcfg = Object.assign({ camo: "bravo", cannon: "padrao", chassis: "medio" }, store.get("tank") || {});
   let tankBest = +(store.get("tankBest") || 0);
   let tankPlayers = 1, tankSetupPlayer = 1;
-  const tankNet = { ws:null, room:"", role:"", online:false, started:false, selfReady:false, peerReady:false, lastInput:0, lastSnapshot:0, inviteUrl:"" };
+  const tankNet = { ws:null, room:"", role:"", online:false, started:false, selfReady:false, peerReady:false, lastInput:0, lastSnapshot:0, lastLevelSnapshot:0, inviteUrl:"" };
   let tcfg2 = Object.assign({ camo: "verde", cannon: "padrao", chassis: "medio" }, store.get("tank2") || {});
   const tkeys = new Set();
   const tin = { joy: null, joy2: null, joyX:0, joyY:0, cannon: false, mg: false, spec: false, smoke: false, moveUp:false, moveDown:false, moveLeft:false, moveRight:false, aimLeft:false, aimRight:false, touch:false, mouse:null };
@@ -4848,7 +4857,7 @@
   function closeTankRoom(){const ws=tankNet.ws;tankNet.ws=null;tankNet.online=false;tankNet.started=false;tankNet.role="";tankNet.room="";tankNet.selfReady=tankNet.peerReady=false;if(ws&&ws.readyState<2)try{ws.close()}catch{}pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.remoteTur=null;pad2.cannon=pad2.mg=pad2.spec=pad2.smoke=false;}
   function readyTankOnline(){if(!tankNet.ws||tankNet.ws.readyState!==1)return;tankNet.selfReady=true;tankNet.ws.send(JSON.stringify({type:"ready",ready:true}));showOnlineLobby("Prontidão enviada. Aguardando o parceiro.");}
   function startTankOnline(){if(tankNet.role!=="host"||!tankNet.selfReady||!tankNet.peerReady||!tankNet.ws||tankNet.ws.readyState!==1)return;tankNet.ws.send(JSON.stringify({type:"start-request"}));tankPlayers=2;tStart();}
-  function sendTankInput(){const ws=tankNet.ws,now=performance.now();if(!ws||ws.readyState!==1||now-tankNet.lastInput<55)return;tankNet.lastInput=now;
+  function sendTankInput(){const ws=tankNet.ws,now=performance.now();if(!ws||ws.readyState!==1||now-tankNet.lastInput<80||ws.bufferedAmount>96000)return;tankNet.lastInput=now;
     let forward=(tkeys.has("w")?1:0)-(tkeys.has("s")?1:0),turn=(tkeys.has("d")?1:0)-(tkeys.has("a")?1:0);
     if(mobileTouch&&Math.hypot(tin.joyX,tin.joyY)>.08){forward=-tin.joyY;turn=tin.joyX;}
     else if(tin.moveUp||tin.moveDown||tin.moveLeft||tin.moveRight){forward=(tin.moveUp?1:0)-(tin.moveDown?1:0);turn=(tin.moveRight?1:0)-(tin.moveLeft?1:0);}
@@ -4857,14 +4866,14 @@
     let aimAngle=T2?T2.tur:0;if(tin.mouse&&T2)aimAngle=Math.atan2(tin.mouse.y-T2.y,tin.mouse.x-T2.x);else if(Math.hypot(pad.rx,pad.ry)>.3)aimAngle=screenToGroundDir(pad.rx,pad.ry);else aimAngle+=turretTurn*.14;
     ws.send(JSON.stringify({type:"input",value:{forward,turn,aimAngle,cannon:!!(tin.cannon||pad.cannon||tkeys.has(" ")),mg:!!(tin.mg||pad.mg||tkeys.has("shift")),spec:!!(tin.spec||pad.spec||tkeys.has("e")),smoke:!!(tin.smoke||pad.smoke||tkeys.has("q")),specSel:specSel2}}));
   }
-  function sendTankSnapshot(){const ws=tankNet.ws,now=performance.now();if(!ws||ws.readyState!==1||now-tankNet.lastSnapshot<90)return;tankNet.lastSnapshot=now;
-    const value={T,T2,LV,tz,tSoldiers,soldierCharges,tp,zp,tcorpse,tdrops,tdec,tmines,clouds,acc,accCd,accCd2,specSel,specSel2,money,score,kills,wave,waveState,cam,camp,tcfg,tcfg2};
+  function sendTankSnapshot(){const ws=tankNet.ws,now=performance.now();if(!ws||ws.readyState!==1||now-tankNet.lastSnapshot<170||ws.bufferedAmount>180000)return;tankNet.lastSnapshot=now;
+    const value={T,T2,LV:now-tankNet.lastLevelSnapshot>900?(tankNet.lastLevelSnapshot=now,LV):undefined,tz,tSoldiers,soldierCharges,tp,zp,tcorpse,tdrops,tdec,tmines,clouds,acc,accCd,accCd2,specSel,specSel2,money,score,kills,wave,waveState,camp,tcfg,tcfg2};
     try{ws.send(JSON.stringify({type:"snapshot",value}));}catch{}
   }
-  function applyTankSnapshot(v){if(!v||!v.T||!v.T2||!v.LV)return;T=v.T;T2=v.T2;LV=v.LV;tz=v.tz||[];tSoldiers=v.tSoldiers||[];soldierCharges=v.soldierCharges||0;tp=v.tp||[];zp=v.zp||[];tcorpse=v.tcorpse||[];tdrops=v.tdrops||[];tdec=v.tdec||[];tmines=v.tmines||[];clouds=v.clouds||[];
+  function applyTankSnapshot(v){if(!v||!v.T||!v.T2)return;T=v.T;T2=v.T2;if(v.LV)LV=v.LV;if(!LV)return;tz=v.tz||[];tSoldiers=v.tSoldiers||[];soldierCharges=v.soldierCharges||0;tp=v.tp||[];zp=v.zp||[];tcorpse=v.tcorpse||[];tdrops=v.tdrops||[];tdec=v.tdec||[];tmines=v.tmines||[];clouds=v.clouds||[];
     if(v.acc)acc=v.acc;if(v.accCd)accCd=v.accCd;if(v.accCd2)accCd2=v.accCd2;if(v.specSel)specSel=v.specSel;if(v.specSel2)specSel2=v.specSel2;
     if(Number.isFinite(v.money))money=v.money;if(Number.isFinite(v.score))score=v.score;if(Number.isFinite(v.kills))kills=v.kills;if(Number.isFinite(v.wave))wave=v.wave;
-    if(v.waveState)waveState=v.waveState;if(v.cam){cam.x=v.cam.x;cam.y=v.cam.y;}if(v.camp)camp=v.camp;if(v.tcfg)tcfg=v.tcfg;if(v.tcfg2)tcfg2=v.tcfg2;state="play";
+    if(v.waveState)waveState=v.waveState;if(v.camp)camp=v.camp;if(v.tcfg)tcfg=v.tcfg;if(v.tcfg2)tcfg2=v.tcfg2;state="play";
   }
   const pad = {
     lx: 0,
@@ -5728,7 +5737,14 @@
     }
     drawFlag(M, LV.ex, LV.done);
     // linha de mira pontilhada (PC)
-    if (!tin.touch && state === "play") {
+    if (tankNet.online && T2 && T2.hp > 0 && state === "play") {
+       ctx.setTransform(M[0], M[1], M[2], M[3], M[4], M[5]);
+       ctx.save(); ctx.translate(T2.x, T2.y); ctx.rotate(T2.tur);
+       ctx.strokeStyle = "rgba(75,205,255,.95)"; ctx.lineWidth = 1.6;
+       ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(145, 0); ctx.stroke(); ctx.setLineDash([]);
+       ctx.translate(145, 0); ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.moveTo(-11, 0); ctx.lineTo(-4, 0); ctx.moveTo(4, 0); ctx.lineTo(11, 0); ctx.moveTo(0, -11); ctx.lineTo(0, -4); ctx.moveTo(0, 4); ctx.lineTo(0, 11); ctx.stroke(); ctx.restore();
+     }
+     if (!tin.touch && state === "play") {
       ctx.setTransform(M[0], M[1], M[2], M[3], M[4], M[5]);
       ctx.translate(T.x, T.y);
       ctx.rotate(T.tur);
@@ -6194,7 +6210,7 @@
       cv.style.width = fxc.style.width = aw + "px";
       cv.style.height = fxc.style.height = ah + "px";
       CSS_S = s;
-      const nf = Math.round(Math.min(mobileTouch ? 1.2 : 1.6, s * dpr) * 20) / 20;
+      const nf = Math.round(Math.min(mobileTouch ? 1.0 : 1.6, s * dpr) * 20) / 20;
       if (nf !== FS || !vign || cv.width !== Math.round(vw * nf) || cv.height !== Math.round(vh * nf)) {
         FS = nf;
         fxc.width = cv.width = Math.round(vw * FS);
