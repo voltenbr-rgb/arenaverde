@@ -3769,6 +3769,7 @@
   const MISSIONS = [
     {
       n: "Saída da Base",
+      region: "floresta",
       L: 44,
       theme: "grama",
       nests: 2,
@@ -3778,6 +3779,7 @@
     },
     {
       n: "Floresta Densa",
+      region: "floresta",
       L: 52,
       theme: "floresta",
       nests: 3,
@@ -3787,6 +3789,7 @@
     },
     {
       n: "Deserto Queimado",
+      region: "deserto",
       L: 56,
       theme: "deserto",
       nests: 3,
@@ -3796,6 +3799,7 @@
     },
     {
       n: "Cidade em Ruínas",
+      region: "cidade",
       L: 60,
       theme: "cidade",
       nests: 4,
@@ -3805,6 +3809,7 @@
     },
     {
       n: "Fortaleza Zumbi",
+      region: "fortaleza",
       L: 64,
       theme: "fortaleza",
       nests: 5,
@@ -3815,6 +3820,7 @@
     },
     {
       n: "Operação Resgate",
+      region: "noite",
       L: 128,
       W: 15,
       vertical: true,
@@ -5533,6 +5539,14 @@
         LV.warned = true;
         banner(nestsLeft ? `DESTRUA OS NINHOS: FALTAM ${nestsLeft}` : "DERROTE O CHEFÃO!", 2.4);
         setTimeout(() => LV && (LV.warned = false), 4000);
+      }
+    }
+    // Pré-carrega a próxima região quando a missão atual entra nos 28% finais.
+    // Em sala online, somente o host agenda o pacote para evitar downloads duplicados.
+    if ((!tankNet.online || tankNet.role === "host") && LV?.L > 0 && T?.x / LV.L >= 0.72) {
+      const nextMission = MISSIONS[camp.m + 1];
+      if (nextMission?.region && nextMission.region !== LV.M.region) {
+        window.ArenaRegions?.prefetch(nextMission.region);
       }
     }
     // --- câmera segue o tanque, olhando um pouco para a frente

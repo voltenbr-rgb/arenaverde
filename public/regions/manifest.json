@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "regions": [
     {
       "id": "floresta",
@@ -36,6 +36,24 @@
       "name": "Cidade em ruínas",
       "status": "planned",
       "description": "Ruas destruídas, fábricas, prédios modulares e zonas urbanas de combate.",
+      "bytes": 0,
+      "files": []
+    },
+    {
+      "id": "fortaleza",
+      "number": "05",
+      "name": "Fortaleza militar",
+      "status": "planned",
+      "description": "Complexos militares fortificados, muralhas, torres de defesa e zonas de combate avançadas.",
+      "bytes": 0,
+      "files": []
+    },
+    {
+      "id": "noite",
+      "number": "06",
+      "name": "Vale noturno",
+      "status": "planned",
+      "description": "Vale escuro da Operação Resgate, com iluminação noturna, vegetação densa e zona de extração.",
       "bytes": 0,
       "files": []
     }
