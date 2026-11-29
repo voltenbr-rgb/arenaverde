@@ -91,12 +91,12 @@ export async function createMerkavaCanvasRenderer() {
   const center = turretBounds.getCenter(new THREE.Vector3());
   const pivot = new THREE.Group();
   pivot.position.copy(center);
-  scene.add(pivot);
+  modelRoot.add(pivot);
   let barrelPivot = null;
   if (!barrelBounds.isEmpty()) {
     const bc = barrelBounds.getCenter(new THREE.Vector3());
     barrelPivot = new THREE.Group();
-    barrelPivot.position.copy(bc);
+    barrelPivot.position.copy(bc).sub(center);
     pivot.add(barrelPivot);
   }
   scene.updateMatrixWorld(true);
@@ -104,10 +104,6 @@ export async function createMerkavaCanvasRenderer() {
     if (barrelPivot && barrelNodes.includes(node)) barrelPivot.attach(node);
     else pivot.attach(node);
   }
-  const originalModelRoot = new THREE.Group();
-  // Keep the static hull separate from the rotating turret.
-  originalModelRoot.add(modelRoot);
-  scene.add(originalModelRoot);
   pivot.rotation.y = 0;
 
   const shadow = new THREE.Mesh(
@@ -124,6 +120,7 @@ export async function createMerkavaCanvasRenderer() {
   );
   scene.add(damageTint);
 
+  const barrelHome = barrelPivot ? barrelPivot.position.clone() : null;
   let disposed = false;
   return {
     draw(ctx, M, hk, tank, cfg, fl = 0) {
@@ -131,7 +128,7 @@ export async function createMerkavaCanvasRenderer() {
       // O casco permanece apontado para a frente do espaço local; a câmera 2D
       // gira o sprite pelo ângulo de movimento. A torre acompanha a mira real.
       pivot.rotation.y = -(tank.tur - tank.ang);
-      if (barrelPivot) barrelPivot.position.z = barrelBounds.getCenter(new THREE.Vector3()).z + Math.max(0, tank.rec || 0) * 1.2;
+      if (barrelPivot && barrelHome) barrelPivot.position.z = barrelHome.z + Math.max(0, tank.rec || 0) * 1.2;
       shadow.material.opacity = .26 + Math.min(.18, Math.abs(tank.speed || 0) / 250);
       renderer.render(scene, camera);
       ctx.save();
