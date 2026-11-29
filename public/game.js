@@ -5998,14 +5998,16 @@
   }
   function tUI() {
     if (!T || !LV) return;
-    const sl = mobileTouch ? `🚀 ${ACC[specSel].n.toUpperCase()} x${acc[specSel].ammo}` : `${ACC[specSel].n.toUpperCase()} · E / L1 · ${acc[specSel].own ? "x" + acc[specSel].ammo : "NÃO COLETADO"}`,
+    const localTank = tankNet.online && tankNet.role === "guest" && T2 ? T2 : T;
+    const localSpec = tankNet.online && tankNet.role === "guest" ? specSel2 : specSel;
+    const sl = mobileTouch ? `🚀 ${ACC[localSpec].n.toUpperCase()} x${acc[localSpec].ammo}` : `${ACC[localSpec].n.toUpperCase()} · E / L1 · ${acc[localSpec].own ? "x" + acc[localSpec].ammo : "NÃO COLETADO"}`,
       fl = mobileTouch ? `☁ FUMAÇA x${acc.smoke.ammo}` : `FUMAÇA · Q / L2 ${acc.smoke.own ? "x" + acc.smoke.ammo : ""}`;
     if ($("tbSpec").textContent !== sl) $("tbSpec").textContent = sl;
     if ($("tbSmoke").textContent !== fl) $("tbSmoke").textContent = fl;
     const soldierButton = $("tbSoldiers");
     if (soldierButton) { const small = soldierButton.querySelector("small"), label = `SOLDADOS ${soldierCharges} · ${tSoldiers.length}/2`; if (small && small.textContent !== label) small.textContent = label; soldierButton.classList.toggle("soldier-ready", soldierCharges > 0); }
     const mgSmall = $("tbMG")?.querySelector("small");
-    if (mgSmall) mgSmall.textContent = T.mgRest > 0 ? `RECARGA ${T.mgRest.toFixed(0)}s` : `${tin.mg || pad.mg || tkeys.has("shift") ? "DISPARO" : "PRONTO"} ${T.mgTimeLeft.toFixed(0)}s`;
+    if (mgSmall) mgSmall.textContent = localTank.mgRest > 0 ? `RECARGA ${localTank.mgRest.toFixed(0)}s` : `${tin.mg || pad.mg || tkeys.has("shift") ? "DISPARO" : "PRONTO"} ${localTank.mgTimeLeft.toFixed(0)}s`;
     const boss = tz.find((z) => z.d.big && !z.dead);
     if (boss) $("bossfill").style.width = Math.max(0, (boss.hp / boss.max) * 100) + "%";
     else if (!$("bossbar").hidden) $("bossbar").hidden = true;
