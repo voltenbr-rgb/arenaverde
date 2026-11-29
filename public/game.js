@@ -3346,7 +3346,7 @@
   let tcfg = Object.assign({ camo: "bravo", cannon: "padrao", chassis: "medio" }, store.get("tank") || {});
   let tankBest = +(store.get("tankBest") || 0);
   let tankPlayers = 1, tankSetupPlayer = 1;
-  const tankNet = { ws:null, room:"", role:"", online:false, started:false, selfReady:false, peerReady:false, lastInput:0, lastSnapshot:0, lastLevelSnapshot:0, inviteUrl:"" };
+  const tankNet = { ws:null, room:"", role:"", online:false, started:false, selfReady:false, peerReady:false, lastInput:0, lastSnapshot:0, snapshotSeq:0, lastReceivedSeq:0, levelSent:false, inviteUrl:"" };
   let tcfg2 = Object.assign({ camo: "verde", cannon: "padrao", chassis: "medio" }, store.get("tank2") || {});
   const tkeys = new Set();
   const tin = { joy: null, joy2: null, joyX:0, joyY:0, cannon: false, mg: false, spec: false, smoke: false, moveUp:false, moveDown:false, moveLeft:false, moveRight:false, aimLeft:false, aimRight:false, touch:false, mouse:null };
@@ -4038,7 +4038,13 @@
   function goFullscreen() { requestLandscape(); }
   function tStart() {
     MODE = "tank";
-    if (tankNet.online) { tankPlayers = 2; tankNet.started = true; }
+    if (tankNet.online) {
+      tankPlayers = 2;
+      tankNet.started = true;
+      tankNet.levelSent = false;
+      tankNet.snapshotSeq = 0;
+      tankNet.lastReceivedSeq = 0;
+    }
     // Cada missão tem sua própria sequência de rádio; as comunicações voltam na fase seguinte.
     if (radioCurrent) { radioCurrent.pause(); radioCurrent = null; }
     radioQueue = [];
@@ -4857,14 +4863,56 @@
     let aimAngle=T2?T2.tur:0;if(tin.mouse&&T2)aimAngle=Math.atan2(tin.mouse.y-T2.y,tin.mouse.x-T2.x);else if(Math.hypot(pad.rx,pad.ry)>.3)aimAngle=screenToGroundDir(pad.rx,pad.ry);else aimAngle+=turretTurn*.14;
     try{ws.send(JSON.stringify({type:"input",value:{forward,turn,aimAngle,cannon:!!(tin.cannon||pad.cannon||tkeys.has(" ")),mg:!!(tin.mg||pad.mg||tkeys.has("shift")),spec:!!(tin.spec||pad.spec||tkeys.has("e")),smoke:!!(tin.smoke||pad.smoke||tkeys.has("q")),specSel:specSel2}}));}catch{}
   }
-  function sendTankSnapshot(){const ws=tankNet.ws,now=performance.now();if(!ws||ws.readyState!==1||now-tankNet.lastSnapshot<220||ws.bufferedAmount>90000)return;tankNet.lastSnapshot=now;
-    const value={T,T2,LV:now-tankNet.lastLevelSnapshot>1800?(tankNet.lastLevelSnapshot=now,LV):undefined,tz,tSoldiers,soldierCharges,tp,zp,tcorpse,tdrops,tdec,tmines,clouds,acc,accCd,accCd2,specSel,specSel2,money,score,kills,wave,waveState,camp,tcfg,tcfg2};
-    try{ws.send(JSON.stringify({type:"snapshot",value}));}catch{}
+  function sendTankSnapshot(){
+    const ws=tankNet.ws,now=performance.now();
+    // Pacotes curtos e frequentes; nunca deixar uma fila grande acumular no aparelho.
+    if(!ws||ws.readyState!==1||now-tankNet.lastSnapshot<140||ws.bufferedAmount>48000||!LV)return;
+    const includeLevel=!tankNet.levelSent;
+    const levelState={
+      objs:LV.objs.map(o=>[o.x,o.y,o.hp,o.fl||0,o.spawnT||0]),
+      sleepers:LV.sleepers.map(s=>s.woke?1:0),
+      done:!!LV.done
+    };
+    const value={
+      seq:++tankNet.snapshotSeq,
+      T,T2,
+      LV:includeLevel?LV:undefined,
+      levelState,
+      tz,tSoldiers,soldierCharges,tp,zp,tdrops,tmines,
+      acc,accCd,accCd2,specSel,specSel2,money,score,kills,wave,waveState,camp,tcfg,tcfg2
+    };
+    try{
+      ws.send(JSON.stringify({type:"snapshot",value}));
+      tankNet.lastSnapshot=now;
+      if(includeLevel)tankNet.levelSent=true;
+    }catch{}
   }
-  function applyTankSnapshot(v){if(!v||!v.T||!v.T2)return;T=v.T;T2=v.T2;if(v.LV)LV=v.LV;if(!LV)return;tz=v.tz||[];tSoldiers=v.tSoldiers||[];soldierCharges=v.soldierCharges||0;tp=v.tp||[];zp=v.zp||[];tcorpse=v.tcorpse||[];tdrops=v.tdrops||[];tdec=v.tdec||[];tmines=v.tmines||[];clouds=v.clouds||[];
+  function applyTankSnapshot(v){
+    if(!v||!v.T||!v.T2)return;
+    if(Number.isFinite(v.seq)&&v.seq<=tankNet.lastReceivedSeq)return;
+    if(Number.isFinite(v.seq))tankNet.lastReceivedSeq=v.seq;
+    T=v.T;T2=v.T2;
+    if(v.LV)LV=v.LV;
+    if(!LV)return;
+    if(v.levelState){
+      const states=new Map(v.levelState.objs.map(o=>[o[0]+":"+o[1],o]));
+      LV.objs=LV.objs.filter(o=>{
+        const a=states.get(o.x+":"+o.y);
+        if(!a)return false;
+        o.hp=a[2];o.fl=a[3];o.spawnT=a[4];
+        return true;
+      });
+      if(Array.isArray(v.levelState.sleepers))
+        LV.sleepers.forEach((s,i)=>{s.woke=!!v.levelState.sleepers[i];});
+      LV.done=!!v.levelState.done;
+    }
+    tz=v.tz||[];tSoldiers=v.tSoldiers||[];soldierCharges=v.soldierCharges||0;tp=v.tp||[];zp=v.zp||[];tdrops=v.tdrops||[];tmines=v.tmines||[];
+    // Corpos, nuvens e marcas no chão são efeitos cosméticos locais; não trafegam pela rede.
+    tcorpse=[];tdec=[];clouds=[];
     if(v.acc)acc=v.acc;if(v.accCd)accCd=v.accCd;if(v.accCd2)accCd2=v.accCd2;if(v.specSel)specSel=v.specSel;if(v.specSel2)specSel2=v.specSel2;
     if(Number.isFinite(v.money))money=v.money;if(Number.isFinite(v.score))score=v.score;if(Number.isFinite(v.kills))kills=v.kills;if(Number.isFinite(v.wave))wave=v.wave;
-    if(v.waveState)waveState=v.waveState;if(v.camp)camp=v.camp;if(v.tcfg)tcfg=v.tcfg;if(v.tcfg2)tcfg2=v.tcfg2;state="play";
+    if(v.waveState)waveState=v.waveState;if(v.camp)camp=v.camp;if(v.tcfg)tcfg=v.tcfg;if(v.tcfg2)tcfg2=v.tcfg2;
+    state="play";
   }
   const pad = {
     lx: 0,
@@ -6229,7 +6277,8 @@
     cv.style.width = fxc.style.width = Math.floor(VW * s) + "px";
     cv.style.height = fxc.style.height = Math.floor(VH * s) + "px";
     CSS_S = s;
-    const nf = Math.round(Math.min(mobileTouch ? 1.2 : 1.6, s * dpr) * 20) / 20; // pixels do canvas por unidade de tela
+    const mobileRenderCap = tankNet.online && tankNet.role === "guest" ? 0.95 : 1.2;
+    const nf = Math.round(Math.min(mobileTouch ? mobileRenderCap : 1.6, s * dpr) * 20) / 20; // menor resolução apenas no convidado mobile online
     if (nf !== FS || !vign || cv.width !== Math.round(VW * nf)) {
       FS = nf;
       fxc.width = cv.width = Math.round(VW * FS);
@@ -6255,7 +6304,7 @@
       dt *= 0.3;
     }
     if (state === "play") for (let i = 0; i < spd; i++) { if (MODE === "tank" && tankNet.online && tankNet.role === "guest") sendTankInput(); else MODE === "tank" ? tUpdate(dt) : update(dt); }
-    if (MODE === "tank" && tankNet.online && tankNet.role === "host" && state === "play" && now - tankNet.lastSnapshot > 90) sendTankSnapshot();
+    if (MODE === "tank" && tankNet.online && tankNet.role === "host" && state === "play" && now - tankNet.lastSnapshot > 140) sendTankSnapshot();
     if (MODE === "tank" && tankNet.online && tankNet.role === "guest" && T2) { const [gx,gy]=wiso(T2.x+Math.cos(T2.tur)*25,T2.y+Math.sin(T2.tur)*25); cam.x+=(gx-VIEW.w*.5-cam.x)*Math.min(1,dt*5); cam.y+=(gy-VIEW.h*.55-cam.y)*Math.min(1,dt*5); }
     if (state !== "pause") for (let i = 0; i < (state === "play" ? spd : 1); i++) stepFx(dt);
     trauma = Math.max(0, trauma - rdt * 1.3);
