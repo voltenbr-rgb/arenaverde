@@ -4331,7 +4331,23 @@
     tdrops = [];
     tdec = [];
     for (const a of LV.arms) tdrops.push({ x: a.x, y: a.y, kind: "arm", t: 0, life: 1e9 });
-    tSoldiers = []; soldierCharges = 0;
+    // Guarnição inicial da base: quatro soldados fixos em cada missão.
+    // Dois fuzileiros e dois operadores de bazuca defendem a área inicial; não seguem o tanque.
+    tSoldiers = [];
+    const guardBaseX = T.x + (reverseRoute ? -1 : 1) * 54;
+    const guardY = T.y;
+    for (const g of [
+      { side:-1, weapon:"rifle", dx:-18, dy:-54 },
+      { side: 1, weapon:"bazooka", dx: 18, dy:-54 },
+      { side:-1, weapon:"bazooka", dx:-18, dy:54 },
+      { side: 1, weapon:"rifle", dx: 18, dy:54 },
+    ]) tSoldiers.push({
+      isAllySoldier:true, baseDefender:true, weapon:g.weapon,
+      x:guardBaseX+g.dx, y:guardY+g.dy, hp:115, max:115,
+      fl:0, t:0, cd:g.weapon==="bazooka"?1.8:0.4,
+      aim:T.tur, dead:false, side:g.side, walking:false
+    });
+    soldierCharges = 0;
     // Caixa de reforços garantida no início; outras podem surgir ao destruir estruturas.
     tdrops.push({ x: T.x + 104, y: T.y + 30, kind: "soldier", t: 0, life: 1e9 });
     acc = Object.assign(accDefault(), cloneAcc(camp.acc));
@@ -4540,6 +4556,32 @@
     for (const a of tSoldiers) {
       if (a.dead) continue;
       a.t += dt; a.fl = Math.max(0, a.fl - dt); a.cd -= dt;
+      // A guarnição da base permanece em suas posições durante toda a missão.
+      // Os soldados de reforço convocados pelo jogador continuam acompanhando o tanque.
+      if (a.baseDefender) {
+        let target = null, best = a.weapon === "bazooka" ? 390 : 285;
+        for (const z of tz) if (!z.dead) {
+          const d = Math.hypot(z.x-a.x,z.y-a.y);
+          if (d < best) { best=d; target=z; }
+        }
+        if (target) {
+          a.aim = turnTo(a.aim, Math.atan2(target.y-a.y,target.x-a.x), 6*dt);
+          if (a.cd <= 0) {
+            const ang=a.aim, speed=a.weapon==="bazooka"?275:390;
+            if (a.weapon==="bazooka") {
+              tp.push({k:"shell",x:a.x+Math.cos(ang)*9,y:a.y+Math.sin(ang)*9,h:12,
+                vx:Math.cos(ang)*speed,vy:Math.sin(ang)*speed,life:1.35,
+                dmg:34,splash:48,bk:0,owner:0});
+              a.cd=2.7;
+            } else {
+              tp.push({k:"ally",x:a.x+Math.cos(ang)*8,y:a.y+Math.sin(ang)*8,h:12,
+                vx:Math.cos(ang)*speed,vy:Math.sin(ang)*speed,life:.62,dmg:13,owner:0});
+              a.cd=.58;
+            }
+          }
+        }
+        continue;
+      }
       // Acompanhamento terrestre: os aliados caminham até uma posição atrás do tanque,
       // com velocidade própria, em vez de deslizar/orbitar instantaneamente ao redor dele.
       const back = T.ang + Math.PI, lateral = T.ang + (a.side < 0 ? -Math.PI/2 : Math.PI/2);
@@ -6237,7 +6279,7 @@
       ctx.save();
       ctx.translate(sx, sy + bob);
       ctx.rotate(facing || 0);
-      ctx.drawImage(FR.rifle.idle, -9*K, -16*K, 18*K, 16*K);
+      ctx.drawImage(a.baseDefender && a.weapon === "bazooka" ? FR.missile.idle : FR.rifle.idle, -9*K, -16*K, 18*K, 16*K);
       ctx.restore();
       bar(sx, sy - 20*K, a.hp, a.max);
     }, 0.4);

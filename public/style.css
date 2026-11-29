@@ -1484,3 +1484,41 @@ body.tank-spectator #tctl, body.tank-spectator #tpause, body.tank-spectator #tke
   #deck .card .hpb { display:none; }
   #deck .card .badge { top:3px; left:3px; width:15px; height:15px; font-size:7px; }
 }
+
+
+/* Desktop: ocupar a janela disponível e manter as cartas na lateral.
+   Regra independente do tipo de ponteiro para incluir notebooks híbridos. */
+@media screen and (min-width: 760px) and (min-height: 420px) {
+  html, body { width:100%; min-height:100%; }
+  body:not(.tank) #app {
+    width:100vw; max-width:none; height:100dvh; min-height:420px;
+    margin:0; padding:8px; display:grid;
+    grid-template-columns:minmax(0,1fr) 220px;
+    grid-template-rows:auto minmax(0,1fr); gap:8px; box-sizing:border-box;
+  }
+  body:not(.tank) #hud { grid-column:1 / -1; grid-row:1; min-width:0; }
+  body:not(.tank) #stage {
+    grid-column:1; grid-row:2; width:100%; height:100%;
+    min-width:0; min-height:0; max-height:none; aspect-ratio:auto; flex:none;
+  }
+  body:not(.tank) #deck {
+    grid-column:2; grid-row:2; display:flex; flex-direction:column;
+    align-items:stretch; min-width:0; min-height:0; height:100%;
+    overflow-x:hidden; overflow-y:auto; gap:8px; padding:8px;
+  }
+  body:not(.tank) #deck .card {
+    flex:0 0 auto; min-height:88px; max-height:none;
+    display:grid; grid-template-columns:58px minmax(0,1fr);
+    grid-template-rows:auto auto auto; gap:3px 8px; padding:7px; text-align:left;
+  }
+  body:not(.tank) #deck .card img.art,
+  body:not(.tank) #deck .card canvas {
+    grid-column:1; grid-row:1 / 4; width:54px; height:54px; align-self:center;
+  }
+  body:not(.tank) #deck .card .nm {
+    grid-column:2; grid-row:1; text-align:left; justify-content:flex-start; min-height:0;
+  }
+  body:not(.tank) #deck .card .cost { grid-column:2; grid-row:2; }
+  body:not(.tank) #deck .card .st { grid-column:2; grid-row:3; }
+  body:not(.tank) #deck .card .hpb { display:none; }
+}
