@@ -134,6 +134,11 @@ async function api(request, env, path) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const roomMatch = url.pathname.match(/^\/api\/tank-room\/([a-zA-Z0-9_-]{6,32})$/);
+    if (roomMatch) {
+      const id = env.TANK_ROOMS.idFromName(roomMatch[1]);
+      return env.TANK_ROOMS.get(id).fetch(request);
+    }
     if (url.pathname.startsWith("/api/")) {
       try {
         return await api(request, env, url.pathname.slice(5));
@@ -144,3 +149,48 @@ export default {
     return env.ASSETS.fetch(request);
   },
 };
+
+
+// Sala efêmera de cooperação online (máximo de dois jogadores).
+export class TankRoom {
+  constructor(state, env) { this.state = state; this.env = env; }
+  async fetch(request) {
+    if (request.headers.get("Upgrade") !== "websocket") return new Response("WebSocket required", { status: 426 });
+    const sockets = this.state.getWebSockets();
+    if (sockets.length >= 2) return new Response("Sala cheia", { status: 409 });
+    const pair = new WebSocketPair(), client = pair[0], server = pair[1];
+    const role = sockets.length === 0 ? "host" : "guest";
+    this.state.acceptWebSocket(server);
+    server.serializeAttachment({ role, ready: false });
+    server.send(JSON.stringify({ type: "joined", role }));
+    for (const peer of sockets) peer.send(JSON.stringify({ type: "peer-joined" }));
+    return new Response(null, { status: 101, webSocket: client });
+  }
+  webSocketMessage(ws, message) {
+    let data; try { data = JSON.parse(message); } catch { return; }
+    const own = ws.deserializeAttachment() || {};
+    const peers = this.state.getWebSockets().filter(peer => peer !== ws);
+    if (data.type === "ready") {
+      own.ready = !!data.ready; ws.serializeAttachment(own);
+      const all = this.state.getWebSockets();
+      const peerReady = all.some(peer => peer !== ws && (peer.deserializeAttachment() || {}).ready);
+      ws.send(JSON.stringify({ type: "ready-state", peerReady }));
+      for (const peer of peers) peer.send(JSON.stringify({ type: "ready-state", peerReady: own.ready }));
+      return;
+    }
+    if (data.type === "start-request") {
+      const all = this.state.getWebSockets();
+      if (own.role !== "host" || all.length !== 2 || !all.every(peer => (peer.deserializeAttachment() || {}).ready)) return;
+      for (const peer of all) peer.send(JSON.stringify({ type: "start" }));
+      return;
+    }
+    if (data.type === "input" || data.type === "snapshot") {
+      const payload = JSON.stringify(data);
+      for (const peer of peers) peer.send(payload);
+    }
+  }
+  webSocketClose(ws) {
+    for (const peer of this.state.getWebSockets()) if (peer !== ws) peer.send(JSON.stringify({ type: "peer-left" }));
+  }
+  webSocketError(ws) { this.webSocketClose(ws); }
+}
