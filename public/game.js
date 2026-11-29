@@ -3008,6 +3008,14 @@
     } else if (k === "tgo") {
       store.set("tank", tcfg); store.set("tank2",tcfg2);
       tStart();
+    } else if (k === "tmissions") {
+      showMissionSelect();
+    } else if (k === "tgarage") {
+      showTankSetup();
+    } else if (k === "tmission") {
+      const chosen = Math.max(0, Math.min(MISSIONS.length - 1, +(a.dataset.m || 0)));
+      camp.m = chosen;
+      showTankSetup();
     } else if (k === "tcfg") {
       tcfg[a.dataset.g] = a.dataset.v;
       store.set("tank", tcfg);
@@ -3823,14 +3831,27 @@
       region: "noite",
       L: 128,
       W: 15,
-      vertical: true,
+      direction: "up",
       rescue: true,
       theme: "noite",
       nests: 7,
       zs: ["normal", "runner", "armored", "spitter"],
       trees: 0.22,
       boss: true,
-      intro: "Desça pelo vale escuro, destrua os ninhos e alcance a zona de resgate da equipe isolada!",
+      intro: "Comece no fundo do vale e avance para cima. Destrua os ninhos e alcance a zona de resgate!",
+    },
+    {
+      n: "Corredor de Flanco",
+      region: "cidade",
+      L: 112,
+      W: 14,
+      direction: "left",
+      theme: "cidade",
+      nests: 6,
+      zs: ["normal", "runner", "armored", "spitter"],
+      trees: 0.18,
+      boss: true,
+      intro: "Avance pelo corredor da cidade em direção à esquerda. Abra caminho entre os prédios e elimine a ameaça!",
     },
   ];
   const THEMES = {
@@ -3924,14 +3945,17 @@
   // A campanha normal segue na horizontal. A missão vertical gira o plano do mapa
   // no próprio projetor isométrico, mantendo a física e as colisões no mesmo espaço lógico.
   const wiso = (x, y) => {
-    if (LV?.M?.vertical) { const mx = LV.W - y, my = x; return [(mx * ISO.cx + my * ISO.rx) / CELL, (mx * ISO.cy + my * ISO.ry) / CELL]; }
+    const dir = LV?.M?.direction;
+    if (dir === "up") { const mx = LV.W - y, my = x; return [(mx * ISO.cx + my * ISO.rx) / CELL, (mx * ISO.cy + my * ISO.ry) / CELL]; }
     return [(x * ISO.cx + y * ISO.rx) / CELL, (x * ISO.cy + y * ISO.ry) / CELL];
   };
   // tela do mundo -> mundo
   const wunproject = (sx, sy) => {
     const det = ISO.cx * ISO.ry - ISO.rx * ISO.cy;
     const mx = ((ISO.ry * sx - ISO.rx * sy) / det) * CELL, my = ((-ISO.cy * sx + ISO.cx * sy) / det) * CELL;
-    return LV?.M?.vertical ? { x: my, y: LV.W - mx } : { x: mx, y: my };
+    const dir = LV?.M?.direction;
+    if (dir === "up") return { x: my, y: LV.W - mx };
+    return { x: mx, y: my };
   };
   // ponto do mundo -> espaço dos efeitos (tela do mundo ÷ K)
   const P = (x, y, h = 0) => {
@@ -3940,9 +3964,12 @@
   };
   const screenToGroundDir = (dx, dy) => {
     const det = ISO.cx * ISO.ry - ISO.rx * ISO.cy;
-    return Math.atan2((-ISO.cy * dx + ISO.cx * dy) / det, (ISO.ry * dx - ISO.rx * dy) / det);
+    const mx = (ISO.ry * dx - ISO.rx * dy) / det;
+    const my = (-ISO.cy * dx + ISO.cx * dy) / det;
+    if (LV?.M?.direction === "up") return Math.atan2(-mx, my);
+    return Math.atan2(my, mx);
   };
-  const groundM = () => LV?.M?.vertical ? [
+  const groundM = () => LV?.M?.direction === "up" ? [
     (FS * ISO.rx) / CELL,
     (FS * ISO.ry) / CELL,
     (-FS * ISO.cx) / CELL,
@@ -3979,7 +4006,7 @@
       Wc = M.W || W_CELLS;
     let sd = 1000 + m * 77;
     const R = () => (sd = (sd * 9301 + 49297) % 233280) / 233280;
-    LV = { m, L: Lc * CELL, W: Wc * CELL, vertical: !!M.vertical, theme: THEMES[M.theme], objs: [], decor: [], ex: null, M };
+    LV = { m, L: Lc * CELL, W: Wc * CELL, direction: M.direction || "right", theme: THEMES[M.theme], objs: [], decor: [], ex: null, M };
     const objs = LV.objs;
     const nearRoad = (x, y, pad) => Math.abs(y - roadY(x)) < pad * CELL;
     const free = (x, y, r) => objs.every((o) => Math.hypot(o.x - x, o.y - y) > o.r + r + 4) && x > 4 * CELL;
@@ -4031,7 +4058,8 @@
     // ninhos (objetivo), espalhados ao longo do mapa
     for (let i = 0; i < M.nests; i++) {
       const fx = (i + 1) / (M.nests + 1),
-        x = (8 + fx * (Lc - 16)) * CELL;
+        forwardX = (8 + fx * (Lc - 16)) * CELL,
+        x = M.direction === "up" || M.direction === "left" ? LV.L - forwardX : forwardX;
       let y = (R() < 0.5 ? 2.5 : Wc - 2.5) * CELL;
       for (let k = 0; k < 20; k++) {
         if (put("nest", x + k * 8, y, { hp: 300 + m * 80, max: 300 + m * 80, spawnT: 2, nest: true })) break;
@@ -4053,8 +4081,10 @@
       LV.arms.push({ x, y: roadY(x) + (R() - 0.5) * 2 * CELL });
     }
     // extração no fim
-    LV.ex = { x: (Lc - 2.5) * CELL, y: roadY((Lc - 2.5) * CELL) };
-    if (M.boss) LV.sleepers.push({ x: (Lc - 6) * CELL, y: roadY((Lc - 6) * CELL), type: "boss" });
+    const endX = M.direction === "up" || M.direction === "left" ? 2.5 * CELL : (Lc - 2.5) * CELL;
+    const bossX = M.direction === "up" || M.direction === "left" ? 6 * CELL : (Lc - 6) * CELL;
+    LV.ex = { x: endX, y: roadY(endX) };
+    if (M.boss) LV.sleepers.push({ x: bossX, y: roadY(bossX), type: "boss" });
     // árvores decorativas fora do mapa (bordas)
     for (let x = -6 * CELL; x < (Lc + 6) * CELL; x += 14 + R() * 14) {
       LV.decor.push({ x, y: -(0.6 + R() * 2.2) * CELL, s: 1 + R() * 0.6, seed: R() });
@@ -4104,11 +4134,13 @@
     buildLevel(camp.m);
     wave = camp.m + 1;
     const st = tStats();
+    const reverseRoute = LV.M.direction === "up" || LV.M.direction === "left";
+    const startX = reverseRoute ? LV.L - 2 * CELL : 2 * CELL;
     T = {
-      x: 2 * CELL,
-      y: roadY(2 * CELL),
-      ang: 0,
-      tur: 0,
+      x: startX,
+      y: roadY(startX),
+      ang: reverseRoute ? Math.PI : 0,
+      tur: reverseRoute ? Math.PI : 0,
       vel: 0,
       hp: st.max,
       cd: 0.5,
@@ -4122,7 +4154,7 @@
       fl: 0,
     };
     mobileLastHullAngle = T.ang;
-    T2 = tankPlayers === 2 ? { x: T.x, y: T.y + 58, ang: 0, tur: 0, vel: 0, hp: Math.round(CHASSIS[tcfg2.chassis].hp * (1 + 0.2 * (lv.armor || 0))), cd: 0.8, mgCd: 0, mgTimeLeft: st.mgDuration, mgRest: 0, phase: 0, fl: 0 } : null;
+    T2 = tankPlayers === 2 ? { x: T.x, y: T.y + 58, ang: T.ang, tur: T.ang, vel: 0, hp: Math.round(CHASSIS[tcfg2.chassis].hp * (1 + 0.2 * (lv.armor || 0))), cd: 0.8, mgCd: 0, mgTimeLeft: st.mgDuration, mgRest: 0, phase: 0, fl: 0 } : null;
     tz = [];
     tp = [];
     zp = [];
@@ -4241,6 +4273,15 @@
     const choices=(group,table)=>`<div class="trow"><span class="tlab">${group==="camo"?"COR":group==="chassis"?"MODELO":"CANHÃO"}</span><div class="topts">${Object.keys(table).map(k=>`<button class="opt${cfg[group]===k?" on":""}" data-a="tselect" data-p="${player}" data-g="${group}" data-v="${k}">${group==="camo"?`<i class="sw" style="background:${table[k].base}"></i>`:""}${table[k].n}</button>`).join("")}</div></div>`;
     showOv(`<h2 class="title">JOGADOR ${player}</h2><p class="sub">${player===1?"PC · ENTER PARA CONFIRMAR":"CONTROLE · X PARA CONFIRMAR"}</p><p class="tname">MONTE SEU TANQUE</p>${choices("camo",CAMO)}${choices("chassis",CHASSIS)}${choices("cannon",CANNON)}<p class="hint">${player===1?"Escolha as opções e aperte ENTER.":"Escolha as opções e aperte X no controle."}</p><button class="big" data-a="tselect" data-p="${player}">CONFIRMAR JOGADOR ${player}</button><button class="alt" data-a="menu">CANCELAR</button>`);
   }
+  function showMissionSelect() {
+    state = "tmissions";
+    const cards = MISSIONS.map((m, i) => {
+      const route = m.direction === "up" ? "COMEÇA EMBAIXO · SEGUE PARA CIMA" : m.direction === "left" ? "SEGUE PARA A ESQUERDA" : "ROTA HORIZONTAL";
+      const selected = camp.m === i;
+      return '<button class="' + (selected ? "big" : "alt") + '" data-a="tmission" data-m="' + i + '" style="width:100%;min-height:76px;text-align:left;margin:0 0 8px;padding:12px 16px"><b>FASE ' + (i + 1) + ' · ' + m.n.toUpperCase() + '</b><small style="display:block;margin-top:5px;opacity:.8">' + route + ' · ' + m.L + ' × ' + (m.W || W_CELLS) + ' · ' + m.intro + '</small></button>';
+    }).join("");
+    showOv('<h2 class="title">ESCOLHA A FASE</h2><p class="sub">Selecione qualquer missão do protótipo para testar</p><div style="max-height:58vh;overflow:auto;padding:4px 6px">' + cards + '</div><button class="alt" data-a="tgarage">VOLTAR À GARAGEM</button>');
+  }
   function showTankSetup() {
     state = "tsetup";
     const ch = CHASSIS[tcfg.chassis],
@@ -4253,7 +4294,7 @@
  ${optRow("CANHÃO", "cannon", CANNON, (o) => o.desc)}
  ${optRow("CHASSI", "chassis", CHASSIS, (o) => o.desc)}
  <p class="hint">${mobileTouch ? "CELULAR: analógico esquerdo para mover · setas para girar a torreta · ATIRAR para disparar · botões de acessórios na lateral" : "PC: W/S frente e ré · A/D giram o tanque · setas ou mouse = torreta · ESPAÇO ou clique esq. = canhão · SHIFT ou clique dir. = metralhadora · E = acessório · Q = fumaça · TAB/roda = troca<br>Controle PS4: analógico esq. frente/ré e giro · analógico dir. torreta · R2 canhão · R1 metralhadora · L1 acessório · L2 fumaça · ←/→ troca · OPTIONS pausa"}</p>
- <p class="hint">${tankPlayers===2 && !mobileTouch?`JOGADOR 1: ${CAMO[tcfg.camo].n} · JOGADOR 2: ${CAMO[tcfg2.camo].n}`:""}</p><button class="big" data-a="tgo">${camp.m > 0 ? "CONTINUAR CAMPANHA ▶" : "INICIAR CAMPANHA ▶"}</button>${camp.m > 0 ? '<button class="alt" data-a="treset">RECOMEÇAR</button>' : ""}<button class="alt" data-a="menu">VOLTAR</button>`);
+ <p class="hint">${tankPlayers===2 && !mobileTouch?`JOGADOR 1: ${CAMO[tcfg.camo].n} · JOGADOR 2: ${CAMO[tcfg2.camo].n}`:""}</p><button class="alt" data-a="tmissions">ESCOLHER FASE · ${camp.m + 1}/${MISSIONS.length}</button><button class="big" data-a="tgo">${camp.m > 0 ? "CONTINUAR CAMPANHA ▶" : "INICIAR CAMPANHA ▶"}</button>${camp.m > 0 ? '<button class="alt" data-a="treset">RECOMEÇAR</button>' : ""}<button class="alt" data-a="menu">VOLTAR</button>`);
     drawPreview(0);
   }
   function drawPreview(time) {
@@ -5543,7 +5584,8 @@
     }
     // Pré-carrega a próxima região quando a missão atual entra nos 28% finais.
     // Em sala online, somente o host agenda o pacote para evitar downloads duplicados.
-    if ((!tankNet.online || tankNet.role === "host") && LV?.L > 0 && T?.x / LV.L >= 0.72) {
+    const routeProgress = LV?.M?.direction === "up" || LV?.M?.direction === "left" ? 1 - T?.x / LV.L : T?.x / LV.L;
+    if ((!tankNet.online || tankNet.role === "host") && LV?.L > 0 && routeProgress >= 0.72) {
       const nextMission = MISSIONS[camp.m + 1];
       if (nextMission?.region && nextMission.region !== LV.M.region) {
         window.ArenaRegions?.prefetch(nextMission.region);
