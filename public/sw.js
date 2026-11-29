@@ -1,5 +1,6 @@
 // Arena Verde — service worker: funciona offline e pega versões novas automaticamente.
-const V = "arenaverde-v58";
+const V = "arenaverde-v59";
+const REGION_CACHE = "arenaverde-regions-v1";
 const SHELL = [
   "/",
   "/style.css",
@@ -7,8 +8,10 @@ const SHELL = [
   "/tank3d.html",
   "/tank3d.css",
   "/tank3d.js",
+  "/region-manager.js",
+  "/region-manager.css",
+  "/regions/manifest.json",
   "/manifest.webmanifest",
-  "/assets/maps/arena.jpg",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",
@@ -34,7 +37,7 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k))))
+      .then((ks) => Promise.all(ks.filter((k) => k !== V && k !== REGION_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -44,6 +47,25 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin === location.origin && url.pathname.startsWith("/api/")) return; // ranking sempre online
+
+  // Conteúdo de regiões: cache persistente separado do shell do jogo.
+  // Assim, mapas podem ser baixados/removidos por pacote sem inflar o cache inicial.
+  if (url.origin === location.origin && (url.pathname.startsWith("/assets/maps/") || url.pathname.startsWith("/assets/regions/"))) {
+    e.respondWith(
+      caches.open(REGION_CACHE).then(async (cache) => {
+        const hit = await cache.match(req, { ignoreSearch: true });
+        if (hit) return hit;
+        try {
+          const res = await fetch(req);
+          if (res.ok) await cache.put(req, res.clone());
+          return res;
+        } catch (err) {
+          return new Response("Conteúdo desta região ainda não está disponível offline.", { status: 503, statusText: "Region not cached" });
+        }
+      }),
+    );
+    return;
+  }
 
   // Página: rede primeiro (pega atualizações), cache se estiver offline
   if (req.mode === "navigate") {
