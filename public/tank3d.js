@@ -272,7 +272,7 @@ $("readyOnline").onclick=()=>{if(net.ws?.readyState!==WebSocket.OPEN)return;net.
 $("startOnline").onclick=()=>{if(net.role==="host"&&net.ready&&net.peerReady)net.ws.send(JSON.stringify({type:"start-request"}))};
 $("copyInvite").onclick=async()=>{try{await navigator.clipboard.writeText($("inviteUrl").value);$("copyInvite").textContent="LINK COPIADO!"}catch(_){$("inviteUrl").select();document.execCommand("copy");$("copyInvite").textContent="LINK COPIADO!"}};
 $("cancelOnline").onclick=()=>{net.ws?.close();net.ws=null;net.role=null;net.ready=false;net.peerReady=false;$("onlinePanel").hidden=true;$("inviteOnline").disabled=false};
-const roomParam=new URLSearchParams(location.search).get("room");if(roomParam&&/^[a-zA-Z0-9_-]{6,32}$/.test(roomParam))connectOnline(roomParam,false);
+
 
 document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>start(b.dataset.mode)));
 $("pause").onclick=()=>{paused=!paused;$("pause").textContent=paused?"CONTINUAR":"PAUSAR";if(paused){stopEngineAudio();clearKeys()}else{unlockAudio();startEngineAudio()}};
