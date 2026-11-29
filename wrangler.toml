@@ -11,3 +11,11 @@ run_worker_first = ["/api/*"]
 binding = "DB"
 database_name = "arenaverde"
 database_id = "6036e9d4-5719-418f-a8cb-a4b680899fd1"
+
+[[durable_objects.bindings]]
+name = "TANK_ROOMS"
+class_name = "TankRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TankRoom"]
