@@ -4892,9 +4892,9 @@
     try {
       const allPads = [...(navigator.getGamepads ? navigator.getGamepads() : [])];
       gp = allPads.find((g) => g && g.connected && g.axes.length >= 2);
-      const gp2 = tankPlayers === 2 ? gp : allPads.filter((g) => g && g.connected && g.axes.length >= 2).find((g) => g.index !== (gp && gp.index));
-      if (tankPlayers === 2) gp = null;
-      if (gp2) { const dz2=v=>Math.abs(v)<.18?0:v, b2=i=>!!(gp2.buttons[i]&&(gp2.buttons[i].pressed||gp2.buttons[i].value>.4)), edge2=i=>b2(i)&&!pad2.prev[i]; pad2.lx=dz2(gp2.axes[0]||0);pad2.ly=dz2(gp2.axes[1]||0);pad2.rx=dz2(gp2.axes[2]||0);pad2.ry=dz2((gp2.mapping==="standard"?gp2.axes[3]:gp2.axes.length>5?gp2.axes[5]:gp2.axes[3])||0);pad2.cannon=b2(7);pad2.mg=b2(5);pad2.spec=edge2(4);pad2.smoke=b2(6);if(edge2(14))cycleSpec(-1,2);if(edge2(15))cycleSpec(1,2);pad2.id=gp2.id; if(state==="tselect" && tankSetupPlayer===2){const keys=Object.keys(CAMO),i=keys.indexOf(tcfg2.camo);if(edge2(14))tcfg2.camo=keys[(i+keys.length-1)%keys.length];if(edge2(15))tcfg2.camo=keys[(i+1)%keys.length];if(edge2(0)){store.set("tank2",tcfg2);showTankSetup();}} pad2.prev=gp2.buttons.map((_,i)=>b2(i)); } else {pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.cannon=pad2.mg=false;pad2.id="";}
+      const gp2 = tankNet.online ? null : tankPlayers === 2 ? gp : allPads.filter((g) => g && g.connected && g.axes.length >= 2).find((g) => g.index !== (gp && gp.index));
+      if (tankPlayers === 2 && !tankNet.online) gp = null;
+      if (gp2) { const dz2=v=>Math.abs(v)<.18?0:v, b2=i=>!!(gp2.buttons[i]&&(gp2.buttons[i].pressed||gp2.buttons[i].value>.4)), edge2=i=>b2(i)&&!pad2.prev[i]; pad2.lx=dz2(gp2.axes[0]||0);pad2.ly=dz2(gp2.axes[1]||0);pad2.rx=dz2(gp2.axes[2]||0);pad2.ry=dz2((gp2.mapping==="standard"?gp2.axes[3]:gp2.axes.length>5?gp2.axes[5]:gp2.axes[3])||0);pad2.cannon=b2(7);pad2.mg=b2(5);pad2.spec=edge2(4);pad2.smoke=b2(6);if(edge2(14))cycleSpec(-1,2);if(edge2(15))cycleSpec(1,2);pad2.id=gp2.id; if(state==="tselect" && tankSetupPlayer===2){const keys=Object.keys(CAMO),i=keys.indexOf(tcfg2.camo);if(edge2(14))tcfg2.camo=keys[(i+keys.length-1)%keys.length];if(edge2(15))tcfg2.camo=keys[(i+1)%keys.length];if(edge2(0)){store.set("tank2",tcfg2);showTankSetup();}} pad2.prev=gp2.buttons.map((_,i)=>b2(i)); } else if (!(tankNet.online && tankNet.role === "host")) {pad2.lx=pad2.ly=pad2.rx=pad2.ry=0;pad2.cannon=pad2.mg=pad2.spec=pad2.smoke=false;pad2.remoteTur=null;pad2.id="";}
     } catch (e) {}
     if (!gp) {
       pad.lx = pad.ly = pad.rx = pad.ry = 0;
