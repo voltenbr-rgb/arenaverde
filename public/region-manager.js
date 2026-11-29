@@ -10,6 +10,9 @@
   const notice = document.getElementById("rmNotice");
   let manifest = null;
   let busy = false;
+  let manifestPromise = null;
+  const prefetching = new Set();
+  const prefetchAttempted = new Set();
 
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -77,12 +80,63 @@
   }
 
   async function loadManifest() {
-    const response = await fetch(MANIFEST_URL, { cache: "no-cache" });
-    if (!response.ok) throw new Error("Não foi possível carregar o catálogo.");
-    const data = await response.json();
-    if (!Array.isArray(data.regions)) throw new Error("Catálogo de regiões inválido.");
-    manifest = data;
-    await render();
+    if (manifest) return manifest;
+    if (!manifestPromise) {
+      manifestPromise = fetch(MANIFEST_URL, { cache: "no-cache" }).then(async (response) => {
+        if (!response.ok) throw new Error("Não foi possível carregar o catálogo.");
+        const data = await response.json();
+        if (!Array.isArray(data.regions)) throw new Error("Catálogo de regiões inválido.");
+        manifest = data;
+        return manifest;
+      }).catch((error) => {
+        manifestPromise = null;
+        throw error;
+      });
+    }
+    await manifestPromise;
+    if (!root.hidden) await render();
+    return manifest;
+  }
+
+  function canPrefetch() {
+    const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (connection?.saveData) return false;
+    if (["slow-2g", "2g"].includes(connection?.effectiveType)) return false;
+    return true;
+  }
+
+  // Download antecipado, sequencial e de baixa prioridade. Nunca bloqueia o loop do jogo.
+  async function prefetch(id) {
+    if (!id || busy || prefetchAttempted.has(id) || prefetching.has(id) || !canPrefetch()) return;
+    prefetchAttempted.add(id);
+    prefetching.add(id);
+    try {
+      await loadManifest();
+      const region = manifest.regions.find((item) => item.id === id);
+      if (!region || region.status !== "available" || !region.files?.length) return;
+      const cache = await getCache();
+      const missing = [];
+      for (const path of region.files) {
+        const url = new URL(path, location.origin);
+        if (url.origin !== location.origin || !path.startsWith("/")) continue;
+        if (!(await cache.match(url.href))) missing.push(url.href);
+      }
+      for (const url of missing) {
+        if (!canPrefetch()) break;
+        const response = await fetch(url, { cache: "no-store", priority: "low" });
+        if (!response.ok) throw new Error("Falha no pré-download de " + url);
+        await cache.put(url, response.clone());
+      }
+      if (!root.hidden) {
+        await render();
+        await updateStorage();
+      }
+    } catch (error) {
+      // Pré-download é oportunista: uma falha não interrompe nem avisa durante a batalha.
+      console.debug("Arena Verde: pré-download adiado", error);
+    } finally {
+      prefetching.delete(id);
+    }
   }
 
   async function download(id) {
@@ -145,5 +199,5 @@
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !root.hidden) close();
   });
-  window.ArenaRegions = { open, close };
+  window.ArenaRegions = { open, close, prefetch };
 })();
