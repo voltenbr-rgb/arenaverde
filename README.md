@@ -21,7 +21,7 @@ O projeto foi pensado para ser hospedado de forma estática no **Cloudflare Page
 | **Equipamento visível** | Casulo de foguetes, lançador de mísseis, lançadores de fumaça e morteiro aparecem montados na torre enquanto houver munição. |
 | **Mundo** | Mapa de 3200×3200 com terreno pré-renderizado em blocos. Estrada, crateras, rastros e sangue ficam gravados no chão. Árvores derrubáveis com queda em pseudo-3D, que depois somem deixando um toco. |
 | **Inimigos e aliados** | 4 tipos de zumbi (comum, corredor, brutamonte e cuspidor). Ninhos que geram zumbis. 5 soldados aliados que acompanham o tanque e atiram. |
-| **Missões** | Escolha na garagem. **01 · Resgate:** destruir 3 ninhos → resgatar o esquadrão → escoltar até a extração no norte. **02 · Mata Fechada:** mata densa e mais escura, só uma trilha estreita; destruir as 5 casas dos zumbis escondidas longe dela. Nova missão: veja `src/game/missions.ts` (reaproveita texturas, árvores e objetos). |
+| **Missões** | 10 missões, escolhidas na garagem (veja a seção *Campanha*). |
 | **Áudio** | Sons gravados em `public/sfx/` (canhão, metralhadora, morteiro, míssil, foguetes, motor, esteira e arrancada). Motor e esteira tocam em loop e acompanham a velocidade. O restante (explosões, árvores, ambiente) e qualquer arquivo que falte são sintetizados com Web Audio. Para trocar um som, substitua o MP3 com o mesmo nome. |
 | **HUD** | Blindagem e escudo, metralhadora, canhão, progresso da fase, barra tática com recargas, minimapa, seta para o objetivo e avisos na tela. |
 | **Dados** | `GameStateAPI` com eventos e um resumo da partida em JSON. Funciona offline (localStorage) e passa a enviar ao servidor quando `VITE_API_URL` estiver definida. |
@@ -140,3 +140,25 @@ Detalhes, domínio próprio e o workflow alternativo pelo GitHub Actions estão 
 ## 📄 Licença e arte
 
 O código pode ser usado como base para seus jogos. A arte em `src/assets/` foi gerada por IA para este projeto. Os tanques e efeitos são desenhados por código.
+
+
+## Campanha — 10 missões
+
+| Nº | Missão | Clima / terreno | Objetivo |
+|---|---|---|---|
+| 01 | 🚁 Operação Resgate | Dia · campo | Destruir 3 ninhos → resgatar o esquadrão → escoltar até a extração |
+| 02 | 🌲 Mata Fechada | Mata densa | Destruir 5 casas de zumbi escondidas longe da trilha |
+| 03 | 🛖 Guarita Sitiada | Dia · campo | Soldados presos numa guarita cercada; a horda rodeia a cerca sem alcançá-los. Destruir 3 casas e limpar a horda |
+| 04 | 🏜️ Comboio do Deserto | Deserto | Escoltar 3 tanques aliados pela estrada reta até a base (falha se os 3 caírem) |
+| 05 | 🌙 Noite Sem Lua | Noite | Só o farol ilumina; destruir 5 casas de zumbi |
+| 06 | 🌧️ Tempestade | Chuva, lama e relâmpagos | Resgate: 3 ninhos → esquadrão → extração |
+| 07 | 🏘️ Vila Cercada | Dia · vila com casas e cerca | Defender o posto de rádio por 3 minutos |
+| 08 | 🗼 Posto Avançado | Deserto | Guarita no deserto com horda maior; destruir 3 casas e libertar os soldados |
+| 09 | ⛈️ Comboio da Meia-Noite | Noite + chuva | Escoltar 3 tanques até a base |
+| 10 | 🔥 Ninho-Mãe | Anoitecer | Destruir 4 casas e a Casa-Mãe (4× mais forte), guardada por uma horda |
+
+**Download por missão.** O mapa de cada missão fica em `public/missions/<id>.json` (1–2 KB) e só é baixado quando o jogador começa aquela missão; depois fica salvo no aparelho e funciona offline. Todas reaproveitam as mesmas texturas, árvores, objetos e personagens: deserto, noite, chuva e anoitecer são desenhados por cima, e as casas, cercas e guaritas são desenhadas em vetor (nenhuma imagem nova).
+
+**Campanha em sequência.** Em `src/game/missions.ts`, `CAMPAIGN_LOCK = true` faz cada missão liberar a próxima (hoje está `false` para testar todas). Missões concluídas ganham ✓ na garagem.
+
+**Criar uma missão nova:** copie um JSON de `public/missions/`, ajuste e adicione uma linha em `MISSION_LIST` (`src/game/missions.ts`). Os campos estão explicados no topo desse arquivo.

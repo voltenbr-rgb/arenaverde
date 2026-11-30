@@ -27,14 +27,18 @@ const rng = (seed) => { let s = (seed >>> 0) || 1; return () => (s = (s * 166452
 export class Ground {
   constructor(A, W) { this.A = A; this.W = W; this.C = 512; this.n = Math.ceil(W / this.C); this.chunks = new Map(); this.pat = null; this.setup([], { x: W - 250, y: W - 250 }); }
   // theme: { tint: cor por cima da grama (ex.: mata mais escura), clearings: nº de clareiras de terra }
-  setup(nests, extract, theme = {}) {
-    this.theme = theme;
+  // blobs: áreas extras de terra batida (quintais da vila, pátio da guarita)
+  setup(nests, extract, theme = {}, blobs = []) {
+    this.theme = theme; this.pat = null;
     this.chunks.clear(); this.lastL = this.lastR = null; this.nests = nests; this.extract = extract;
     const B = this.blobs = [];
     ROAD.forEach((p, i) => { const r = 86 + hash(i, 1) * 36; B.push({ x: p.x, y: p.y, r }); for (let k = 0; k < 2; k++) { const a = hash(i, k + 5) * 6.28, d = r * (0.7 + hash(i, k + 9) * 0.45); B.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, r: 18 + hash(i, k + 12) * 30 }); } });
     nests.forEach((n, i) => { B.push({ x: n.x, y: n.y, r: 140 }); for (let k = 0; k < 7; k++) { const a = k * 0.9 + i, d = 120; B.push({ x: n.x + Math.cos(a) * d, y: n.y + Math.sin(a) * d, r: 40 + hash(i, k) * 30 }); } });
     B.push({ x: extract.x, y: extract.y, r: 210 });
     for (let i = 0; i < (theme.clearings ?? 22); i++) B.push({ x: hash(i, 77) * this.W, y: hash(i, 99) * this.W, r: 50 + hash(i, 5) * 80 });
+    for (const b of blobs) B.push(b);
+    // poças de lama (missões de chuva)
+    this.puddles = []; for (let i = 0; i < (theme.puddles || 0); i++) { const p = ROAD[(hash(i, 31) * ROAD.length) | 0], a = hash(i, 41) * 6.28, d = hash(i, 51) * 260; this.puddles.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, r: 26 + hash(i, 61) * 50, e: 0.5 + hash(i, 71) * 0.4 }); }
   }
   patterns(g) { if (!this.pat) { this.pat = { grass: g.createPattern(this.A.grass, 'repeat'), dirt: g.createPattern(this.A.dirt, 'repeat') }; } return this.pat; }
   get(i, j, make = true) {
@@ -48,17 +52,25 @@ export class Ground {
   bake(i, j) {
     const C = this.C, c = mk(C, C), g = c.getContext('2d'), ox = i * C, oy = j * C, P = this.patterns(g), R = rng(i * 7919 + j * 104729 + 3);
     g.translate(-ox, -oy);
-    g.fillStyle = P.grass; g.fillRect(ox, oy, C, C);
+    const sand = this.theme && this.theme.ground === 'sand';
+    if (sand) { // deserto: a mesma textura de terra, clareada para areia
+      g.save(); g.rotate(Math.PI / 5); g.fillStyle = P.dirt; g.fillRect(-6000, -6000, 12000, 12000); g.restore();
+      g.fillStyle = 'rgba(232,192,120,.62)'; g.fillRect(ox, oy, C, C);
+      // manchas claras/escuras em posições fixas do MUNDO (atravessam os blocos sem emenda)
+      for (let k = 0; k < 90; k++) { const x = hash(k, 3) * this.W, y = hash(k, 4) * this.W, r = 160 + hash(k, 5) * 240; if (x + r < ox || x - r > ox + C || y + r < oy || y - r > oy + C) continue; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, hash(k, 6) < 0.5 ? 'rgba(255,228,165,.2)' : 'rgba(150,100,50,.14)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+      g.strokeStyle = 'rgba(150,105,55,.16)'; g.lineWidth = 2; for (let k = 0; k < 14; k++) { const x = ox + R() * C, y = oy + R() * C; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 40, y - 18, x + 90, y - 6); g.stroke(); } // dunas
+    } else g.fillStyle = P.grass, g.fillRect(ox, oy, C, C);
     if (this.theme && this.theme.tint) { g.fillStyle = this.theme.tint; g.fillRect(ox, oy, C, C); } // tom do terreno da missão
     // variação tonal ampla
-    for (let k = 0; k < 9; k++) { const x = ox + R() * C, y = oy + R() * C, r = 90 + R() * 160, dark = R() < 0.6; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, dark ? 'rgba(8,16,6,.34)' : 'rgba(150,160,70,.16)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+    if (!sand) for (let k = 0; k < 9; k++) { const x = ox + R() * C, y = oy + R() * C, r = 90 + R() * 160, dark = R() < 0.6; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, dark ? 'rgba(8,16,6,.34)' : 'rgba(150,160,70,.16)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
     // máscara de terra
     const mask = mk(C, C), mg = mask.getContext('2d'); mg.translate(-ox, -oy);
     const rim = mk(C, C), rg = rim.getContext('2d'); rg.translate(-ox, -oy);
     for (const b of this.blobs) { this.blobPaint(mg, b, 1, ox, oy, C); this.blobPaint(rg, b, 1.14, ox, oy, C); }
     const rimC = mk(C, C), rc = rimC.getContext('2d'); rc.fillStyle = '#21190d'; rc.fillRect(0, 0, C, C); rc.globalCompositeOperation = 'destination-in'; rc.drawImage(rim, 0, 0); 
-    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.55; g.drawImage(rimC, 0, 0); g.restore();
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = sand ? 0.18 : 0.55; g.drawImage(rimC, 0, 0); g.restore();
     const dirt = mk(C, C), dg = dirt.getContext('2d'); dg.translate(-ox, -oy); dg.save(); dg.rotate(Math.PI / 4); dg.fillStyle = P.dirt; dg.fillRect(-5200, -5200, 10400, 10400); dg.restore();
+    if (sand) { dg.fillStyle = 'rgba(200,150,90,.35)'; dg.fillRect(ox, oy, C, C); } // estrada de areia batida
     dg.setTransform(1, 0, 0, 1, 0, 0); dg.globalCompositeOperation = 'destination-in'; dg.drawImage(mask, 0, 0);
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(dirt, 0, 0); g.restore();
     // sulcos da estrada
@@ -67,6 +79,9 @@ export class Ground {
       g.strokeStyle = `rgba(32,24,12,${a})`; g.lineWidth = w; g.beginPath();
       ROAD.forEach((p, k) => { const q = ROAD[Math.min(k + 1, ROAD.length - 1)], pr = ROAD[Math.max(k - 1, 0)], dx = q.x - pr.x, dy = q.y - pr.y, l = Math.hypot(dx, dy) || 1, x = p.x - dy / l * off, y = p.y + dx / l * off; k ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
     }
+    for (const p of this.puddles || []) { if (p.x + p.r < ox || p.x - p.r > ox + C || p.y + p.r < oy || p.y - p.r > oy + C) continue;
+      g.save(); g.translate(p.x, p.y); g.rotate(p.e * 3); g.scale(1, p.e); const gr = g.createRadialGradient(0, 0, p.r * 0.2, 0, 0, p.r); gr.addColorStop(0, 'rgba(40,58,70,.85)'); gr.addColorStop(0.8, 'rgba(46,60,66,.7)'); gr.addColorStop(1, 'rgba(30,26,18,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, p.r, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(170,195,210,.25)'; g.lineWidth = 2; g.beginPath(); g.arc(-p.r * 0.2, -p.r * 0.2, p.r * 0.5, 3.6, 4.8); g.stroke(); g.restore(); }
     // clareiras dos ninhos (terra queimada)
     for (const n of this.nests) { const gr = g.createRadialGradient(n.x, n.y, 10, n.x, n.y, 170); gr.addColorStop(0, 'rgba(26,8,8,.8)'); gr.addColorStop(.5, 'rgba(50,14,12,.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(n.x - 170, n.y - 170, 340, 340); }
     // pista de extração

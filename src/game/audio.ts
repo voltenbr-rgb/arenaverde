@@ -212,6 +212,10 @@ class SoundFX {
     const f = 70 + Math.random() * 60; this.tone({ type: 'sawtooth', f, f2: f * 0.7, vol: 0.07 * v, a: 0.2, dec: 0.9, lp: 500 });
     this.tone({ type: 'sawtooth', f: f * 1.5, f2: f, vol: 0.03 * v, a: 0.2, dec: 0.8, lp: 700 });
   }
+  // chuva (ruído filtrado em loop) e trovão
+  rainStart() { if (!this.ctx || this.rainN) return; const c = this.ctx, n = this.src(), hp = c.createBiquadFilter(), lp = c.createBiquadFilter(), g = c.createGain(); hp.type = 'highpass'; hp.frequency.value = 900; lp.type = 'lowpass'; lp.frequency.value = 6500; g.gain.value = 0; g.gain.setTargetAtTime(0.07, c.currentTime, 1); n.connect(hp); hp.connect(lp); lp.connect(g); g.connect(this.master); n.start(); this.rainN = { n, g }; }
+  rainStop() { if (!this.rainN) return; const { n, g } = this.rainN; this.rainN = null; try { g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2); n.stop(this.ctx.currentTime + 1); } catch { /* */ } }
+  thunder() { if (!this.ok) return; this.burst({ brown: true, f: 500, f2: 60, vol: 0.75, a: 0.05, dec: 2.8 }); this.tone({ f: 45, f2: 25, vol: 0.5, a: 0.1, dec: 2 }); this.burst({ brown: true, f: 900, f2: 120, vol: 0.3, a: 0.01, dec: 0.6, delay: 0.05 }); }
   reload() { if (!this.ok) return; this.tone({ type: 'square', f: 320, vol: 0.07, dec: 0.04, lp: 2500 }); this.tone({ type: 'square', f: 520, vol: 0.07, dec: 0.05, delay: 0.1, lp: 2500 }); }
   rescue() { if (!this.ok) return; [523, 659, 784].forEach((f, i) => this.tone({ type: 'triangle', f, vol: 0.12, dec: 0.25, delay: i * 0.1 })); }
   victory() { if (!this.ctx || this.muted) return; [392, 523, 659, 784, 1047].forEach((f, i) => this.tone({ type: 'triangle', f, vol: 0.16, dec: i === 4 ? 1.2 : 0.3, delay: i * 0.16 })); }

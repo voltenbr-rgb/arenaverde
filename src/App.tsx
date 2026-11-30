@@ -6,7 +6,7 @@ import { Sound } from './game/audio';
 import { isTouchDevice } from './game/input';
 import { roomFromUrl } from './game/net';
 import { TANKS } from './game/tank';
-import { MISSION_LIST, getMission } from './game/missions';
+import { MISSION_LIST, getMission, loadMission, markDone, doneMissions, isUnlocked } from './game/missions';
 import Garage from './components/Garage';
 import ControlsHelp from './components/ControlsHelp';
 import OnlineLobby, { type OnlineStart } from './components/OnlineLobby';
@@ -16,7 +16,7 @@ import Landing from './landing/Landing';
 type Mode = 'solo' | 'coop' | 'versus' | 'online';
 type Screen = 'menu' | 'garage' | 'lobby' | 'game';
 const MODES: { id: Mode; icon: string; title: string; sub: string; col: string }[] = [
-  { id: 'solo', icon: '🎯', title: 'SOLO', sub: 'Campanha Operação Resgate', col: '#9be85a' },
+  { id: 'solo', icon: '🎯', title: 'SOLO', sub: 'Campanha · 10 missões', col: '#9be85a' },
   { id: 'coop', icon: '🤝', title: 'COOPERATIVO', sub: '2 jogadores · tela dividida · mesma missão', col: '#ffd84a' },
   { id: 'versus', icon: '⚔️', title: 'VERSUS', sub: 'Tela dividida · J1 × J2 · primeiro a 5 abates', col: '#ff7a5a' },
   { id: 'online', icon: '🌐', title: 'ONLINE', sub: 'Coop com um amigo pelo link · PC ou celular', col: '#6fd3ff' },
@@ -39,6 +39,8 @@ export default function App() {
   const [mission, setMissionState] = useState<string>(() => getMission(LS.get('mission')).id);
   const setMission = (id: string) => { setMissionState(id); LS.set('mission', id); };
   const [cfg, setCfg] = useState<any>(null);
+  const [loadingM, setLoadingM] = useState(false);
+  const [done, setDone] = useState<string[]>(() => doneMissions());
   const [gameKey, setGameKey] = useState(0);
   const [paused, setPaused] = useState(false);
   const [end, setEnd] = useState<any>(null);
@@ -61,7 +63,7 @@ export default function App() {
     const g = new (Game as any)(ref.current, assets, { ...cfg, touch }); game.current = g;
     const offs = [
       GameStateAPI.on('onPause', setPaused),
-      GameStateAPI.on('onMissionComplete', setEnd),
+      GameStateAPI.on('onMissionComplete', (e: any) => { setEnd(e); if (e?.missionId && e.mode !== 'versus') { markDone(e.missionId); setDone(doneMissions()); } }),
       GameStateAPI.on('onPlayerDeath', setEnd),
       GameStateAPI.on('onMute', setMuted),
     ];
@@ -70,8 +72,18 @@ export default function App() {
 
   const setKind = (i: number, id: string) => setKinds((k) => { const n = [...k]; n[i] = id; LS.set('tanks', JSON.stringify(n)); LS.set('tank', n[0]); return n; });
   const pickMode = (m: Mode) => { setMode(m); setActive(0); setScreen('garage'); };
-  const startLocal = () => { Sound.init(); setEnd(null); setPaused(false); setCfg({ mode, kinds: mode === 'solo' ? [kinds[0]] : kinds, role: 'local', mission }); setGameKey((k) => k + 1); setScreen('game'); };
-  const startOnline = (s: OnlineStart) => { Sound.init(); setEnd(null); setPaused(false); setInvite(null); setCfg({ mode: 'online', role: s.role, net: s.net, seed: s.seed, kinds: s.kinds, mission: s.mission }); setGameKey((k) => k + 1); setScreen('game'); };
+  // Cada missão é baixada só quando vai ser jogada (public/missions/<id>.json); depois fica no aparelho
+  const fetchMission = async (id: string) => { setLoadingM(true); try { return await loadMission(id); } finally { setLoadingM(false); } };
+  const startLocal = async () => {
+    Sound.init();
+    let md; try { md = await fetchMission(mode === 'versus' ? 'resgate' : mission); } catch { alert('Não foi possível baixar a missão. Verifique a internet e tente de novo.'); return; }
+    setEnd(null); setPaused(false); setCfg({ mode, kinds: mode === 'solo' ? [kinds[0]] : kinds, role: 'local', mission, missionData: md }); setGameKey((k) => k + 1); setScreen('game');
+  };
+  const startOnline = async (s: OnlineStart) => {
+    Sound.init();
+    let md; try { md = await fetchMission(s.mission || 'resgate'); } catch { s.net?.close?.(); alert('Não foi possível baixar a missão.'); return; }
+    setEnd(null); setPaused(false); setInvite(null); setCfg({ mode: 'online', role: s.role, net: s.net, seed: s.seed, kinds: s.kinds, mission: s.mission, missionData: md }); setGameKey((k) => k + 1); setScreen('game');
+  };
   const clearUrl = () => { try { const u = new URL(location.href); if (u.searchParams.has('sala')) { u.searchParams.delete('sala'); history.replaceState(null, '', u.toString()); } } catch { /* */ } };
   const toMenu = () => { cfg?.net?.close(); setCfg(null); setEnd(null); setPaused(false); Sound.setPaused(false); Sound.setEngineActive(false); setInvite(null); clearUrl(); setScreen('menu'); };
   const toGarage = () => { cfg?.net?.close(); setCfg(null); setEnd(null); setPaused(false); Sound.setEngineActive(false); setScreen('garage'); };
@@ -146,22 +158,25 @@ export default function App() {
                       : mode === 'versus' ? 'Duelo em tela dividida: destrua o tanque rival 5 vezes. Zumbis atrapalham os dois!'
                       : mode === 'coop' ? 'Os dois tanques no mesmo mapa, cada um na sua metade da tela. Protejam-se: se um cair, volta em 8 s.'
                       : mode === 'online' ? 'Escolha seu tanque e crie uma sala (ou entre com um código).'
-                      : getMission(mission).desc}
+                      : <><b className="text-amber-200">{getMission(mission).icon} {getMission(mission).name}</b> — {getMission(mission).desc}</>}
                   </p>
                 </div>
                 {/* Escolha da missão (no online, quem cria a sala escolhe; quem entra pelo convite recebe a do anfitrião) */}
                 {mode !== 'versus' && !invite && (
                   <div>
                     <div className="text-xs tracking-[0.3em] font-black text-stone-400 mb-2">MISSÃO</div>
-                    <div className="grid sm:grid-cols-2 gap-2">
-                      {MISSION_LIST.map((m: any) => (
-                        <button key={m.id} onClick={() => setMission(m.id)}
-                          className={`text-left rounded-xl border-2 p-3 transition ${mission === m.id ? 'border-amber-300 bg-amber-300/10' : 'border-stone-600/60 bg-black/40 hover:border-stone-400'}`}>
-                          <div className="text-[10px] font-black tracking-widest text-stone-400">MISSÃO {String(m.n).padStart(2, '0')}</div>
-                          <div className="font-black text-amber-100">{m.icon} {m.name.replace('OPERAÇÃO ', '')}</div>
-                          <div className="text-xs text-stone-300 mt-1 leading-snug">{m.desc}</div>
-                        </button>
-                      ))}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {MISSION_LIST.map((m: any) => {
+                        const lock = !isUnlocked(m.id), ok = done.includes(m.id);
+                        return (
+                          <button key={m.id} disabled={lock} onClick={() => setMission(m.id)}
+                            className={`relative text-left rounded-xl border-2 px-2.5 py-2 transition disabled:opacity-40 ${mission === m.id ? 'border-amber-300 bg-amber-300/10' : 'border-stone-600/60 bg-black/40 hover:border-stone-400'}`}>
+                            <div className="text-[10px] font-black tracking-widest text-stone-400">MISSÃO {String(m.n).padStart(2, '0')}{ok && <span className="text-lime-400"> ✓</span>}{lock && ' 🔒'}</div>
+                            <div className="font-black text-amber-100 text-sm leading-tight">{m.icon} {m.name.replace('OPERAÇÃO ', '')}</div>
+                            <div className="text-[10px] text-stone-400 mt-0.5">{m.tags}</div>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -169,7 +184,7 @@ export default function App() {
                 <div className="flex flex-wrap gap-3">
                   {mode === 'online'
                     ? <button className={green} disabled={!assets} onClick={() => setScreen('lobby')}>{invite ? 'ENTRAR NA SALA ▶' : 'CONTINUAR ▶'}</button>
-                    : <button className={green} disabled={!assets} onClick={startLocal}>{assets ? 'INICIAR ▶' : 'CARREGANDO…'}</button>}
+                    : <button className={green} disabled={!assets || loadingM} onClick={startLocal}>{!assets ? 'CARREGANDO…' : loadingM ? 'BAIXANDO MISSÃO…' : 'INICIAR ▶'}</button>}
                 </div>
                 {touch && two && portrait && <p className="text-xs text-amber-300">↻ Gire o aparelho na horizontal para jogarem lado a lado.</p>}
               </div>
@@ -242,7 +257,7 @@ export default function App() {
                 <div>Pontuação: <b className="text-amber-300">{end.score}</b></div>
                 <div>Tempo: {Math.floor(end.timeSeconds / 60)}m {end.timeSeconds % 60}s</div>
                 <div>Inimigos abatidos: {end.kills}</div>
-                <div>Aliados vivos: {end.rescued}/5</div>
+                {end.rescuedOf ? <div>{end.rescuedLabel}: {end.rescued}/{end.rescuedOf}</div> : null}
               </div>
               <div className="flex flex-wrap gap-3 justify-center">
                 {end.mode !== 'online' && <button className={green} onClick={restart}>JOGAR NOVAMENTE</button>}

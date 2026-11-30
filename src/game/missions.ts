@@ -1,40 +1,73 @@
 // @ts-nocheck
-// Missões da campanha. Para criar uma nova, copie um bloco e ajuste:
-//   road ......... pontos da estrada/trilha (o mundo tem 3200×3200; o tanque começa em start)
-//   nests ........ posições das casas/ninhos de zumbi (objetivo)
-//   allies ....... true = há esquadrão para resgatar e extração (missão de resgate)
-//   trees ........ quantidade de árvores (mais = mata mais fechada)
-//   theme ........ tint = cor por cima da grama; clearings = clareiras de terra
-//   pickups ...... [x, y, 'rocket' | 'supply'] (lança-foguetes e caixas de suprimento)
-//   marks ........ marcos da barra de progresso no topo [fração, rótulo]
-// Todas reaproveitam as mesmas texturas, árvores e objetos: uma missão nova não pesa o jogo.
-import { ROAD_WP } from './ground';
+// =====================================================================================
+// Campanha: 10 missões.
+//  • Aqui fica só o CATÁLOGO (nome, ícone, descrição) — alguns bytes.
+//  • O mapa de cada missão está em public/missions/<id>.json (1–2 KB cada) e é BAIXADO
+//    só quando o jogador começa aquela missão (loadMission). Depois fica guardado no
+//    aparelho e funciona offline. Para a Google Play, é o mesmo esquema: cada missão
+//    nova é baixada quando o jogador chega nela.
+//  • Todas reaproveitam as mesmas texturas, árvores, objetos e personagens: o clima
+//    (deserto, noite, chuva, anoitecer) é desenhado por cima, sem imagens novas.
+//
+// Campos do JSON de uma missão:
+//   type ........ resgate | destruir | guarita | comboio | defesa
+//   road ........ pontos da estrada [[x,y],…]  (mundo 3200×3200; o norte fica no alto da tela)
+//   start ....... posição/ângulo de J1 e J2
+//   nests ....... casas de zumbi [[x,y]] ou [[x,y,1]] (1 = Casa-Mãe, 4× mais forte)
+//   nestStyle ... 'casa' (casa de madeira infestada) ou 'ninho' (ninho orgânico)
+//   squad ....... (resgate) onde está o esquadrão;  extract … ponto de extração/base
+//   outpost/siege (guarita) posição da guarita e tamanho da horda em volta da cerca
+//   convoy ...... (comboio) { kinds:[3 tanques], speed, lead, gap }
+//   base/hold ... (defesa) [x,y,vida] do posto de rádio e segundos para aguentar
+//   guards ...... [x,y,n] horda que fica de guarda em volta de um ponto
+//   houses ...... casas da vila [[x,y,modelo 0-2]];  fences … cercas [[x1,y1,x2,y2]]
+//   theme ....... { ground:'sand', dry, night, rain, tint, overlay, clearings, rocks, puddles }
+//   pickups / marks: coletáveis e marcos da barra de progresso
+// =====================================================================================
 
-export const MISSIONS = {
-  resgate: {
-    id: 'resgate', n: 1, name: 'OPERAÇÃO RESGATE', icon: '🚁',
-    desc: 'Destrua 3 ninhos, resgate o esquadrão e escolte até a extração.',
-    road: ROAD_WP, allies: true, trees: 170, props: 46,
-    start: [[2900, 2900, -Math.PI * 0.75], [2980, 2790, -Math.PI * 0.75]],
-    nests: [[2200, 2340], [1500, 1300], [700, 850]], nestHp: 300,
-    extract: { x: 250, y: 250 },
-    theme: {},
-    pickups: [[2700, 2600, 'rocket'], [2060, 2140, 'supply'], [1850, 1620, 'rocket'], [2300, 1720, 'rocket'], [1300, 1240, 'supply'], [1620, 2220, 'supply'], [960, 1080, 'rocket'], [560, 640, 'supply']],
-    marks: [[1 / 6, 'N1'], [2 / 6, 'N2'], [0.5, 'N3'], [0.7, 'RESGATE'], [1, 'EXTRAÇÃO']],
-  },
-  mata: {
-    id: 'mata', n: 2, name: 'OPERAÇÃO MATA FECHADA', icon: '🌲',
-    desc: 'Entre no mato fechado e destrua as 5 casas dos zumbis. Elas ficam longe da trilha.',
-    // trilha estreita e sinuosa; as casas ficam ~600 m fora dela, no meio das árvores
-    road: [[3140, 3140], [2850, 2860], [2560, 2720], [2300, 2420], [2120, 2080], [1820, 1900], [1500, 1960], [1180, 1780], [1000, 1450], [1080, 1100], [1350, 820], [1700, 640], [2050, 560]],
-    allies: false, trees: 330, props: 24,
-    start: [[2880, 2880, -Math.PI * 0.75], [2960, 2780, -Math.PI * 0.75]],
-    nests: [[2560, 1650], [1450, 2650], [620, 2050], [1750, 1250], [700, 600]], nestHp: 360,
-    extract: { x: -9000, y: -9000 }, // sem extração: vence ao destruir todas as casas
-    theme: { tint: 'rgba(14,34,10,.34)', clearings: 8 },
-    pickups: [[2650, 2550, 'rocket'], [2100, 2150, 'supply'], [1600, 1900, 'rocket'], [1050, 1600, 'supply'], [1150, 1000, 'rocket'], [2300, 1850, 'supply'], [1300, 2350, 'supply'], [950, 800, 'rocket']],
-    marks: [[0.2, 'C1'], [0.4, 'C2'], [0.6, 'C3'], [0.8, 'C4'], [1, 'C5']],
-  },
-};
-export const MISSION_LIST = Object.values(MISSIONS);
-export const getMission = (id) => MISSIONS[id] || MISSIONS.resgate;
+// Liga a campanha em sequência (cada missão libera a próxima). Desligado para testar todas.
+export const CAMPAIGN_LOCK = false;
+
+export const MISSION_LIST = [
+  { id: 'resgate', n: 1, icon: '🚁', name: 'OPERAÇÃO RESGATE', tags: 'Dia · Resgate', desc: 'Destrua 3 ninhos, resgate o esquadrão e escolte até a extração.' },
+  { id: 'mata', n: 2, icon: '🌲', name: 'OPERAÇÃO MATA FECHADA', tags: 'Mata · Destruir', desc: 'Entre no mato fechado e destrua as 5 casas dos zumbis. Elas ficam longe da trilha.' },
+  { id: 'guarita', n: 3, icon: '🛖', name: 'GUARITA SITIADA', tags: 'Dia · Proteger', desc: 'Soldados presos numa guarita cercada pela horda. Destrua as 3 casas no caminho e limpe os zumbis em volta da cerca.' },
+  { id: 'comboio', n: 4, icon: '🏜️', name: 'COMBOIO DO DESERTO', tags: 'Deserto · Escolta', desc: '3 tanques aliados seguem em linha reta até a base. Escolte o comboio: se os 3 caírem, a missão falha.' },
+  { id: 'noite', n: 5, icon: '🌙', name: 'NOITE SEM LUA', tags: 'Noite · Destruir', desc: 'Escuridão total: só o farol do tanque ilumina. Ache e destrua as 5 casas dos zumbis.' },
+  { id: 'tempestade', n: 6, icon: '🌧️', name: 'TEMPESTADE', tags: 'Chuva · Resgate', desc: 'Chuva forte e lama. Destrua 3 ninhos, resgate o esquadrão e chegue à extração.' },
+  { id: 'vila', n: 7, icon: '🏘️', name: 'VILA CERCADA', tags: 'Dia · Defesa', desc: 'Defenda o posto de rádio da vila por 3 minutos. As 2 casas zumbis nas bordas mandam reforços.' },
+  { id: 'posto', n: 8, icon: '🗼', name: 'POSTO AVANÇADO', tags: 'Deserto · Proteger', desc: 'Uma guarita no deserto cercada por uma horda maior. Destrua 3 casas e liberte os soldados.' },
+  { id: 'meianoite', n: 9, icon: '⛈️', name: 'COMBOIO DA MEIA-NOITE', tags: 'Noite · Chuva · Escolta', desc: 'Noite e temporal: escolte 3 tanques pela estrada reta até a base.' },
+  { id: 'ninhomae', n: 10, icon: '🔥', name: 'NINHO-MÃE', tags: 'Anoitecer · Chefão', desc: 'Ao anoitecer, destrua as 4 casas e a Casa-Mãe, guardada por uma horda.' },
+];
+export const getMission = (id) => MISSION_LIST.find((m) => m.id === id) || MISSION_LIST[0];
+
+// Progresso da campanha (missões concluídas), guardado no aparelho
+const LSK = 'missions_done';
+export function doneMissions() { try { return JSON.parse(localStorage.getItem(LSK) || '[]'); } catch { return []; } }
+export function markDone(id) { try { const d = doneMissions(); if (!d.includes(id)) { d.push(id); localStorage.setItem(LSK, JSON.stringify(d)); } } catch { /* */ } }
+export function isUnlocked(id) {
+  if (!CAMPAIGN_LOCK) return true;
+  const m = getMission(id); if (m.n === 1) return true;
+  const prev = MISSION_LIST.find((x) => x.n === m.n - 1); return doneMissions().includes(prev.id);
+}
+
+// Baixa o mapa da missão (uma vez); guarda no aparelho para jogar offline depois.
+const MEM = new Map();
+export async function loadMission(id) {
+  const info = getMission(id); id = info.id;
+  if (MEM.has(id)) return MEM.get(id);
+  let data = null;
+  try {
+    const base = (import.meta.env && import.meta.env.BASE_URL) || '/';
+    const r = await fetch(`${base}missions/${id}.json`, { cache: 'no-cache' });
+    if (!r.ok) throw new Error('http ' + r.status);
+    data = await r.json();
+    try { localStorage.setItem('mission_data_' + id, JSON.stringify(data)); } catch { /* */ }
+  } catch (e) {
+    try { data = JSON.parse(localStorage.getItem('mission_data_' + id) || 'null'); } catch { /* */ }
+    if (!data) throw e;
+  }
+  const M = { ...info, ...data, id };
+  MEM.set(id, M); return M;
+}

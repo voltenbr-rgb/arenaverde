@@ -60,14 +60,19 @@ function makeRockSprite() {
 // Sprites "assados" na resolução exata da tela (com a sombra projetada embutida):
 // cada árvore/objeto vira UMA cópia de pixels 1:1, sem escala nem transformação por quadro.
 const BAKE = new Map();
-function bakeSprite(key, dpr, sp, scale, flip, shadowAlpha, yOff) {
-  const k = key + '|' + dpr; let e = BAKE.get(k); if (e) return e;
+function bakeSprite(key, dpr, sp, scale, flip, shadowAlpha, yOff, tint = null) {
+  const k = key + '|' + dpr + (tint || ''); let e = BAKE.get(k); if (e) return e;
+  let img = sp.img;
+  if (tint) { // árvore seca (deserto): mesma imagem, tingida uma única vez
+    const t = document.createElement('canvas'); t.width = img.width; t.height = img.height; const tg = t.getContext('2d');
+    tg.drawImage(img, 0, 0); tg.globalCompositeOperation = 'source-atop'; tg.fillStyle = tint; tg.fillRect(0, 0, t.width, t.height); img = t;
+  }
   const dw = sp.w * scale, dh = sp.h * scale, padR = shadowAlpha ? dh * 0.5 + 4 : 2, padB = shadowAlpha ? dh * 0.2 + 6 : 4;
   const w = dw + padR + 4, h = dh + padB + Math.abs(yOff) + 4, ox = dw / 2 + 2, oy = dh - yOff + 2;
   const c = document.createElement('canvas'); c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
   const g = c.getContext('2d'); g.scale(dpr, dpr); g.imageSmoothingQuality = 'high';
   if (shadowAlpha) { g.save(); g.globalAlpha = shadowAlpha; g.transform(1, 0, -0.5, -0.2, ox, oy - yOff + 2); if (flip) g.scale(-1, 1); g.drawImage(sp.shadow, -dw / 2, -dh, dw, dh); g.restore(); }
-  g.save(); g.translate(ox, oy); if (flip) g.scale(-1, 1); g.drawImage(sp.img, -dw / 2, -dh, dw, dh); g.restore();
+  g.save(); g.translate(ox, oy); if (flip) g.scale(-1, 1); g.drawImage(img, -dw / 2, -dh, dw, dh); g.restore();
   e = { c, ox, oy, w: c.width / dpr, h: c.height / dpr }; BAKE.set(k, e);
   if (BAKE.size > 400) BAKE.delete(BAKE.keys().next().value);
   return e;
@@ -118,8 +123,10 @@ export const RenderMethods = {
     const vw = this.vw, vh = this.vh;
     this.baseT(g); g.fillStyle = '#0d130a'; g.fillRect(0, 0, vw, vh);
     const sh = this.shake; g.save(); g.translate(rnd(-sh, sh) * 0.5, rnd(-sh, sh) * 0.5);
-    this.drawGround(g); this.drawGroundFx(g); this.drawWorld(g); this.drawProjectiles(g); this.drawParticles(g); this.drawTags(g); this.drawCrosshair(g);
+    this.drawGround(g); this.drawGroundFx(g); this.drawWorld(g); this.drawProjectiles(g); this.drawParticles(g);
     g.restore();
+    if (!this.versus) this.drawWeather(g); // anoitecer, chuva, noite (missões 4–10)
+    this.drawTags(g); this.drawCrosshair(g);
     const t = this.tank;
     if (this.q > 0) {
       if (!this._vig || this._vig.width !== Math.ceil(vw / 2) || this._vig.height !== Math.ceil(vh / 2)) {
@@ -197,9 +204,9 @@ export const RenderMethods = {
     }
     // feixe de extração
     { const e = this.extract, s = this.iso(e.x, e.y); if (s.x > -200 && s.x < vw + 200 && s.y > -100 && s.y < vh + 400) {
-      const open = this.nests.every(n => n.hp <= 0), a = (open ? 0.5 : 0.18) + Math.sin(this.t * 3) * 0.06;
+      const open = this.extractLabel === 'BASE' || this.nests.every(n => n.hp <= 0), a = (open ? 0.5 : 0.18) + Math.sin(this.t * 3) * 0.06;
       g.globalCompositeOperation = 'lighter'; const gr = g.createLinearGradient(0, s.y - 340, 0, s.y); gr.addColorStop(0, 'rgba(255,220,90,0)'); gr.addColorStop(1, `rgba(255,220,90,${a})`); g.fillStyle = gr; g.beginPath(); g.moveTo(s.x - 70, s.y); g.lineTo(s.x - 26, s.y - 340); g.lineTo(s.x + 26, s.y - 340); g.lineTo(s.x + 70, s.y); g.closePath(); g.fill(); g.globalCompositeOperation = 'source-over';
-      txt(g, '▼ EXTRAÇÃO', s.x, s.y - 52, 15, open ? '#ffe27a' : '#9a9680', 'center');
+      txt(g, '▼ ' + (this.extractLabel || 'EXTRAÇÃO'), s.x, s.y - 52, 15, open ? '#ffe27a' : '#9a9680', 'center');
     } }
     // nuvens de fumaça (base)
     for (const sm of this.smokes) { const s = this.iso(sm.x, sm.y); g.save(); g.translate(s.x, s.y); g.scale(1, 0.55); const gr = g.createRadialGradient(0, 0, 0, 0, 0, sm.r * 1.2); gr.addColorStop(0, `rgba(210,214,200,${0.4 * Math.min(1, sm.life / 2)})`); gr.addColorStop(1, 'rgba(210,214,200,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, sm.r * 1.2, 0, 7); g.fill(); g.restore(); }
@@ -224,7 +231,7 @@ export const RenderMethods = {
       if (!p.state || p.state === 'standing') {
         if (!inView(s, dw, dh)) return; const d = p.x + p.y;
         list.push({ d, f: () => {
-          const sq = Math.round(p.s * 10) / 10, B = bakeSprite(`T${p.v}_${sq}_${this.q > 0 ? 1 : 0}`, this.dpr, sp, sq, false, this.q > 0 ? 0.3 : 0, -6 * sq);
+          const sq = Math.round(p.s * 10) / 10, B = bakeSprite(`T${p.v}_${sq}_${this.q > 0 ? 1 : 0}`, this.dpr, sp, sq, false, this.q > 0 ? 0.3 : 0, -6 * sq, this.theme && this.theme.dry ? 'rgba(168,128,62,.5)' : null);
           const hide = d > t.x + t.y && Math.abs(s.x - ts.x) < dw * 0.38 + 55 && s.y > ts.y - 30 && s.y - dh < ts.y + 20;
           if (hide) g.globalAlpha = 0.38; g.drawImage(B.c, Math.round(s.x - B.ox), Math.round(s.y - B.oy), B.w, B.h); g.globalAlpha = 1;
         } });
@@ -253,6 +260,7 @@ export const RenderMethods = {
     for (const L of this.visibleCells()) for (const p of L) {
       if (p.decor || p.type === 'tree') { tree(p); continue; }
       if (p.hp <= 0) continue;
+      if (p.struct) { const s = this.iso(p.x, p.y); if (inView(s, 160, 330)) this.drawStruct(g, p, s, list); continue; }
       const sp = A.props[p.i], s = this.iso(p.x, p.y), dw = sp.w, dh = sp.h; if (!inView(s, dw, dh)) continue;
       list.push({ d: p.x + p.y, f: () => {
         const B = bakeSprite(`P${p.i}_${p.flip ? 1 : 0}_${noShadow ? 0 : 1}`, this.dpr, sp, 1, p.flip, noShadow ? 0 : 0.3, 5);
@@ -262,7 +270,9 @@ export const RenderMethods = {
     for (const pk of this.pickups) { const s = this.iso(pk.x, pk.y); if (inView(s, 90, 130)) list.push({ d: pk.x + pk.y, f: () => this.drawPickup(g, pk, s) }); }
     for (const n of this.nests) { const s = this.iso(n.x, n.y); if (inView(s, 140, 160)) list.push({ d: n.x + n.y, f: () => this.drawNest(g, n, s) }); }
     for (const z of this.zombies) { const s = this.iso(z.x, z.y); if (inView(s, 70, 110)) list.push({ d: z.x + z.y, f: () => this.drawZombie(g, z, s) }); }
-    for (const a of this.allies) if (a.hp > 0) { const s = this.iso(a.x, a.y); if (inView(s, 70, 110)) list.push({ d: a.x + a.y, f: () => this.drawSoldier(g, a, s) }); }
+    const op = this.mission.outpost;
+    for (const a of this.allies) if (a.hp > 0) { const s = this.iso(a.x, a.y, a.z || 0); if (inView(s, 70, 110)) list.push({ d: a.stay && op ? op[0] + op[1] : a.x + a.y, f: () => this.drawSoldier(g, a, s) }); }
+    this.drawConvoy(g, list, inView);
     for (const p of this.players) { if (p.gone || !p.alive) continue; const s = this.iso(p.t.x, p.t.y); if (!inView(s, 170, 170)) continue; list.push({ d: p.t.x + p.t.y, f: () => p.tankR.draw(g, p.t, s.x, s.y, this.dpr, this.t) }); }
     list.sort((a, b) => a.d - b.d); for (const o of list) o.f();
   },
@@ -283,6 +293,7 @@ export const RenderMethods = {
   },
 
   drawNest(g, n, s) {
+    if (this.mission.nestStyle === 'casa') return this.drawZHouse(g, n, s);
     if (n.hp <= 0) { g.fillStyle = '#120b08'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.ellipse(s.x, s.y, 54, 26, 0, 0, 7); g.fill(); g.stroke(); g.globalCompositeOperation = 'lighter'; for (let i = 0; i < 4; i++) { const x = s.x + Math.cos(i * 1.7 + this.t) * 20, y = s.y + Math.sin(i * 1.7) * 8; g.fillStyle = `rgba(255,${100 + i * 20},30,${0.3 + Math.sin(this.t * 5 + i) * 0.15})`; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); } g.globalCompositeOperation = 'source-over'; return; }
     const pulse = 1 + Math.sin(this.t * 2.6) * 0.045; g.lineJoin = 'round'; g.lineCap = 'round';
     g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.ellipse(s.x + 8, s.y + 6, 70, 30, 0, 0, 7); g.fill();
@@ -297,7 +308,7 @@ export const RenderMethods = {
     g.globalCompositeOperation = 'lighter'; for (let i = 0; i < 7; i++) { const x = s.x + Math.cos(i * 1.9) * 32, y = s.y - 30 + Math.sin(i * 2.4) * 22, r = 5 + Math.sin(this.t * 3 + i) * 1.5; const pg = g.createRadialGradient(x, y, 0, x, y, r * 3); pg.addColorStop(0, 'rgba(190,255,80,.9)'); pg.addColorStop(1, 'rgba(120,220,40,0)'); g.fillStyle = pg; g.beginPath(); g.arc(x, y, r * 3, 0, 7); g.fill(); } g.globalCompositeOperation = 'source-over';
     g.fillStyle = '#0a0406'; g.beginPath(); g.ellipse(s.x, s.y - 36, 17, 12, 0, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#e8e0c0'; for (let i = -3; i <= 3; i++) { g.beginPath(); g.moveTo(s.x + i * 4.4 - 2, s.y - 46); g.lineTo(s.x + i * 4.4, s.y - 38); g.lineTo(s.x + i * 4.4 + 2, s.y - 46); g.fill(); }
     // barra de vida
-    const bw = 76, by = s.y - 102; panel(g, s.x - bw / 2 - 5, by - 14, bw + 10, 26, 6); txt(g, this.mission.allies ? 'NINHO' : 'CASA ZUMBI', s.x, by - 3, 10, '#ffd9d0', 'center'); gauge(g, s.x - bw / 2, by + 1, bw, 7, n.hp / n.max, '#ff6a5a', '#b02418');
+    const bw = 76, by = s.y - 102; panel(g, s.x - bw / 2 - 5, by - 14, bw + 10, 26, 6); txt(g, 'NINHO', s.x, by - 3, 10, '#ffd9d0', 'center'); gauge(g, s.x - bw / 2, by + 1, bw, 7, n.hp / n.max, '#ff6a5a', '#b02418');
   },
 
   drawZombie(g, z, s) {
@@ -427,13 +438,14 @@ export const RenderMethods = {
     panel(g, mx - 6, my - 6, ms + 12, ms + 12, 8); g.save(); g.beginPath(); g.rect(mx, my, ms, ms); g.clip();
     if (!this._mm || this._mmS !== Math.round(ms)) {
       const S = 2, c = document.createElement('canvas'); c.width = c.height = Math.round(ms) * S; const cg = c.getContext('2d'); cg.scale(S, S);
-      cg.fillStyle = '#1f2a16'; cg.fillRect(0, 0, ms, ms); cg.strokeStyle = '#7a6a45'; cg.lineWidth = 4; cg.lineJoin = 'round'; cg.beginPath(); ROAD.forEach((p, i) => { const a = p.x / 3200 * ms, b = p.y / 3200 * ms; i ? cg.lineTo(a, b) : cg.moveTo(a, b); }); cg.stroke();
+      cg.fillStyle = this.theme && this.theme.ground === 'sand' ? '#5c4a2a' : this.theme && this.theme.night ? '#121a14' : '#1f2a16'; cg.fillRect(0, 0, ms, ms); cg.strokeStyle = '#7a6a45'; cg.lineWidth = 4; cg.lineJoin = 'round'; cg.beginPath(); ROAD.forEach((p, i) => { const a = p.x / 3200 * ms, b = p.y / 3200 * ms; i ? cg.lineTo(a, b) : cg.moveTo(a, b); }); cg.stroke();
       this._mm = c; this._mmS = Math.round(ms);
     }
     g.drawImage(this._mm, mx, my, ms, ms);
     for (const z of this.zombies) { const [a, b] = mp(z); g.fillStyle = '#ff4a3a'; g.fillRect(a - 1, b - 1, 2.2, 2.2); }
     for (const pk of this.pickups) { const [a, b] = mp(pk); g.fillStyle = pk.type === 'rocket' ? '#ff9a2a' : '#5ac8ff'; g.save(); g.translate(a, b); g.rotate(Math.PI / 4); g.fillRect(-2.6, -2.6, 5.2, 5.2); g.restore(); }
     for (const n of this.nests) if (n.hp > 0) { const [a, b] = mp(n); g.fillStyle = '#d65aff'; g.beginPath(); g.arc(a, b, 4, 0, 7); g.fill(); g.strokeStyle = '#000'; g.lineWidth = 1; g.stroke(); }
+    this.drawMiniExtra(g, mp);
     for (const a2 of this.allies) if (a2.hp > 0) { const [a, b] = mp(a2); g.fillStyle = a2.freed ? '#6fff6f' : '#ffd84a'; g.fillRect(a - 2, b - 2, 4, 4); }
     { const [a, b] = mp(this.extract); g.strokeStyle = '#ffd84a'; g.lineWidth = 1.6; g.strokeRect(a - 5, b - 5, 10, 10); for (const q of this.players) { if (!q.alive || q.gone) continue; const [c, d] = mp(q.t); g.fillStyle = this.players.length > 1 ? q.col : '#fff'; g.save(); g.translate(c, d); g.rotate(q.t.a); g.beginPath(); g.moveTo(6, 0); g.lineTo(-4, 4); g.lineTo(-4, -4); g.closePath(); g.fill(); g.strokeStyle = '#000'; g.lineWidth = 1; g.stroke(); g.restore(); } }
     g.restore();
@@ -446,7 +458,7 @@ export const RenderMethods = {
       txt(g, label, ax, ay + 24, 10, col, 'center');
     };
     for (const q of this.players) if (q !== P && q.alive && !q.gone) arrow(q.t, q.col, q.name);
-    let tgt = this.versus ? null : (this.nests.filter(n => n.hp > 0).sort((a, b) => Math.hypot(a.x - t.x, a.y - t.y) - Math.hypot(b.x - t.x, b.y - t.y))[0] || this.allies.find(a => a.hp > 0 && !a.freed) || this.extract);
+    let tgt = this.versus ? null : this.objTarget(t);
     const ts = tgt ? this.iso(tgt.x, tgt.y) : { x: vw / 2, y: vh / 2 }, cx = vw / 2, cy = vh / 2, dx = ts.x - cx, dy = ts.y - cy;
     if (tgt && (Math.abs(dx) > vw / 2 - 40 || Math.abs(dy) > vh / 2 - 40)) {
       const k = Math.min((vw / 2 - 60) / Math.abs(dx || 1), (vh / 2 - 90) / Math.abs(dy || 1)), ax = cx + dx * k, ay = cy + dy * k, ang = Math.atan2(dy, dx), d = Math.round(Math.hypot(tgt.x - t.x, tgt.y - t.y) / 10);
