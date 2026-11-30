@@ -4078,6 +4078,7 @@
     tSoldiers = [],
     soldierCharges = 0,
     tp = [],
+    tCasings = [],
     zp = [],
     tcorpse = [],
     tdrops = [],
@@ -4859,7 +4860,10 @@
       tp.push({ k: "mg", x: ox, y: oy, h: 12, vx: Math.cos(a) * 560, vy: Math.sin(a) * 560, life: 0.5, dmg: tcfg.chassis === "merkava" ? st.mgDmg * .62 : st.mgDmg });
       const [fx0, fy0] = P(ox, oy, 12);
       G(GL.y, fx0, fy0, { r0: 1.8, r1: 3, life: 0.05 });
-      part(fx0, fy0, rnd(-20, 20), -rnd(30, 50), 0.6, "#d9a440", 1, 260);
+      const eject = T.tur - Math.PI / 2 + rnd(-0.65, 0.65);
+      tCasings.push({x:ox+Math.cos(eject)*rnd(2,5),y:oy+Math.sin(eject)*rnd(2,5),
+        vx:Math.cos(eject)*rnd(16,34)+rnd(-8,8),vy:Math.sin(eject)*rnd(16,34)+rnd(-8,8),
+        h:rnd(5,9),vz:rnd(24,42),spin:rnd(-13,13),rot:rnd(0,Math.PI*2),life:rnd(.85,1.25)});
     }
     T.mgCd = 0.085;
     sfx("shot");
@@ -5395,6 +5399,17 @@
 
   function tUpdate(dt) {
     const st = tStats();
+    for (const c of tCasings) {
+      c.life-=dt; c.x+=c.vx*dt; c.y+=c.vy*dt;
+      c.vx*=Math.max(0,1-1.7*dt); c.vy*=Math.max(0,1-1.7*dt);
+      c.h+=c.vz*dt; c.vz-=88*dt; c.rot+=c.spin*dt;
+      if(c.h<0){c.h=0;c.vz=Math.abs(c.vz)*.22;c.vx*=.62;c.vy*=.62;c.spin*=.55;}
+    }
+    tCasings=tCasings.filter(c=>{
+      if(c.life<=0)return false;
+      const [sx,sy]=wiso(c.x,c.y);
+      return sx>=cam.x-90&&sx<=cam.x+VIEW.w+90&&sy>=cam.y-90&&sy<=cam.y+VIEW.h+90;
+    });
     // COOPERATIVO LOCAL: o segundo controle pilota um segundo tanque independente.
     if (T2 && T2.hp > 0 && state === "play") {
       const st2={max:Math.round(CHASSIS[tcfg2.chassis].hp*(1+0.2*(lv.armor||0))),speed:CHASSIS[tcfg2.chassis].speed*(1+0.12*(lv.engine||0)),turn:CHASSIS[tcfg2.chassis].turn,dmg:CANNON[tcfg2.cannon].dmg*1.25*(1+0.2*(lv.dmg||0)),reload:CANNON[tcfg2.cannon].reload*Math.pow(0.85,lv.reload||0),mgDmg:10.5*(1+0.3*(lv.mg||0)),mgDuration:20+5*(lv.mg||0)};
@@ -5409,7 +5424,12 @@
       T2.mgRest = Math.max(0, (T2.mgRest || 0) - dt);
       if (T2.mgRest <= 0 && (T2.mgTimeLeft || 0) <= 0) T2.mgTimeLeft = st2.mgDuration;
       if (pad2.mg && T2.mgRest <= 0 && T2.mgTimeLeft > 0) {
-        if (T2.mgCd <= 0) { const a2=T2.tur+(Math.random()-.5)*.08; tp.push({k:"mg",x:T2.x+Math.cos(a2)*15,y:T2.y+Math.sin(a2)*15,h:12,vx:Math.cos(a2)*560,vy:Math.sin(a2)*560,life:.5,dmg:st2.mgDmg,owner:2}); T2.mgCd=.085; }
+        if (T2.mgCd <= 0) {
+          const a2=T2.tur+(Math.random()-.5)*.08, ex2=T2.tur-Math.PI/2+rnd(-.65,.65);
+          tp.push({k:"mg",x:T2.x+Math.cos(a2)*15,y:T2.y+Math.sin(a2)*15,h:12,vx:Math.cos(a2)*560,vy:Math.sin(a2)*560,life:.5,dmg:st2.mgDmg,owner:2});
+          tCasings.push({x:T2.x+Math.cos(ex2)*12,y:T2.y+Math.sin(ex2)*12,vx:Math.cos(ex2)*rnd(16,34),vy:Math.sin(ex2)*rnd(16,34),h:rnd(5,9),vz:rnd(24,42),spin:rnd(-13,13),rot:rnd(0,Math.PI*2),life:rnd(.85,1.25)});
+          T2.mgCd=.085;
+        }
         T2.mgTimeLeft = Math.max(0, T2.mgTimeLeft - dt); if (T2.mgTimeLeft <= 0) T2.mgRest = 10;
       }
       if(pad2.spec) useAcc(specSel2,T2,2);
@@ -6416,6 +6436,13 @@
       const r = (p.k === "shell" ? 4 : 2) * K;
       ctx.drawImage(p.k === "shell" ? GL.o : GL.y, sx - r, sy - r, r * 2, r * 2);
     }
+    for (const c of tCasings) {
+      const [wx,wy]=wiso(c.x,c.y), sx=(wx-cam.x)*K, sy=(wy-cam.y-c.h)*K;
+      ctx.save();ctx.translate(sx,sy);ctx.rotate(c.rot);ctx.globalAlpha=Math.min(1,c.life/.22);
+      ctx.fillStyle="#392711";ctx.fillRect(-2.2*K,-1.1*K,4.4*K,2.2*K);
+      ctx.fillStyle="#e6bd58";ctx.fillRect(-1.5*K,-.65*K,3*K,1.3*K);ctx.restore();
+    }
+    ctx.globalAlpha=1;
     ctx.globalCompositeOperation = "source-over";
     // partículas em pixel
     ctx.setTransform(FS * K, 0, 0, FS * K, -cam.x * FS, -cam.y * FS);
