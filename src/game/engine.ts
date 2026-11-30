@@ -406,6 +406,7 @@ export class Game {
         this.parts.push({ x: mz.x + Math.cos(t.ta) * 22, y: mz.y + Math.sin(t.ta) * 22, z: 52, vx: 0, vy: 0, vz: 0, life: 0.05, max: 0.05, k: 'flash', R: 24 });
       }
       if (t.mgFire <= 0) t.mgCooling = 10;
+    }
     for (const s of Object.values(p.tac)) s.cd = Math.max(0, s.cd - dt);
     for (const code of c.tac) this.useTactical(code === 'AUTO' ? this.autoTac(p) : code);
     t.eq = (p.tac.KeyQ.n > 0 ? 1 : 0) | (p.tac.KeyR.n > 0 ? 2 : 0) | (p.tac.KeyE.n > 0 ? 4 : 0) | (p.tac.KeyC.n > 0 ? 8 : 0);
