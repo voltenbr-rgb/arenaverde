@@ -1628,3 +1628,8 @@ html.mobile-controls body.tank #tbAutoDrive.auto-drive:active{transform:scale(.9
 
 /* HUD da Operação Asa de Ferro */
 html.mobile-controls body.tank #tbCannon,html.mobile-controls body.tank #tbMG{min-width:76px}
+
+/* Apache: não mostrar comandos exclusivos do tanque; hidden prevalece sobre layouts flex com !important. */
+html.mobile-controls body.tank #tctl [hidden], body.tank #tctl [hidden]{display:none!important;visibility:hidden!important;pointer-events:none!important}
+html.mobile-controls body.tank #tbAutoDrive[hidden]{display:none!important}
+body.tank #tctl .turret-touch-group[hidden],body.tank #tctl .tbtns2[hidden]{display:none!important}

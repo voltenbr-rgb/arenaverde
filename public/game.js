@@ -6583,7 +6583,7 @@
     const localSpec = tankNet.online && tankNet.role === "guest" ? specSel2 : specSel;
     const sl = mobileTouch ? `🚀 ${ACC[localSpec].n.toUpperCase()} x${acc[localSpec].ammo}` : `${ACC[localSpec].n.toUpperCase()} · E / L1 · ${acc[localSpec].own ? "x" + acc[localSpec].ammo : "NÃO COLETADO"}`,
       fl = mobileTouch ? `☁ FUMAÇA x${acc.smoke.ammo}` : `FUMAÇA · Q / L2 ${acc.smoke.own ? "x" + acc.smoke.ammo : ""}`;
-    if(T.apache){const a=$("tbCannon")?.querySelector("small"),b=$("tbMG")?.querySelector("small");if(a)a.textContent="CANHÃO 30 MM";if(b)b.textContent="FOGUETES";["tbSpec","tbSmoke","tbMine","tbSoldiers","tbSwap","tbAutoDrive"].forEach(id=>{if($(id))$(id).hidden=true;});return;}else{["tbSpec","tbSmoke","tbMine","tbSoldiers","tbSwap","tbAutoDrive"].forEach(id=>{if($(id))$(id).hidden=false;});}
+    if(T.apache){const a=$("tbCannon")?.querySelector("small"),b=$("tbMG")?.querySelector("small");if(a)a.textContent="CANHÃO 30 MM";if(b)b.textContent="FOGUETES";["tbSpec","tbSmoke","tbMine","tbSoldiers","tbSwap","tbAutoDrive"].forEach(id=>{if($(id))$(id).hidden=true;});const turret=$("tbTurretCenter")?.closest(".turret-touch-group"),extras=$("tbSpec")?.closest(".tbtns2");if(turret)turret.hidden=true;if(extras)extras.hidden=true;tin.autoDrive=false;return;}else{["tbSpec","tbSmoke","tbMine","tbSoldiers","tbSwap","tbAutoDrive"].forEach(id=>{if($(id))$(id).hidden=false;});const turret=$("tbTurretCenter")?.closest(".turret-touch-group"),extras=$("tbSpec")?.closest(".tbtns2");if(turret)turret.hidden=false;if(extras)extras.hidden=false;}
     if ($("tbSpec").textContent !== sl) $("tbSpec").textContent = sl;
     if ($("tbSmoke").textContent !== fl) $("tbSmoke").textContent = fl;
     const soldierButton = $("tbSoldiers");
