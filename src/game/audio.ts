@@ -208,10 +208,55 @@ class SoundFX {
   }
   splat(v = 1) { if (!this.ok || !this.throttle('splat', 60)) return; this.burst({ f: 1000, f2: 180, vol: 0.28 * v, dec: 0.2 }); }
   spit(v = 1) { if (!this.ok || !this.throttle('spit', 150)) return; this.burst({ type: 'bandpass', f: 650, f2: 1400, q: 4, vol: 0.18 * v, dec: 0.22 }); }
-  groan(v = 1) { if (!this.ok || !this.throttle('groan', 900)) return;
-    const f = 70 + Math.random() * 60; this.tone({ type: 'sawtooth', f, f2: f * 0.7, vol: 0.07 * v, a: 0.2, dec: 0.9, lp: 500 });
-    this.tone({ type: 'sawtooth', f: f * 1.5, f2: f, vol: 0.03 * v, a: 0.2, dec: 0.8, lp: 700 });
+  // Voz de zumbi: onda áspera passando por dois filtros de "vogal" (formantes), com o tom tremendo.
+  // walker = gemido grave, runner = guincho, brute = urro muito grave, spitter = gorgolejo
+  zvoice(t, { f, f2, dur, vol, v1, v2, rough = 0.35, gurgle = 0 }) {
+    const c = this.ctx, o = c.createOscillator(), lfo = c.createOscillator(), lg = c.createGain(), a = c.createBiquadFilter(), b = c.createBiquadFilter(), g = c.createGain(), mix = c.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    lfo.frequency.value = gurgle ? 22 : 7 + Math.random() * 5; lg.gain.value = f * rough * (gurgle ? 0.6 : 0.25); lfo.connect(lg); lg.connect(o.frequency);
+    a.type = 'bandpass'; a.frequency.setValueAtTime(v1, t); a.frequency.linearRampToValueAtTime(v1 * 0.8, t + dur); a.Q.value = 6;
+    b.type = 'bandpass'; b.frequency.value = v2; b.Q.value = 8; mix.gain.value = 1;
+    o.connect(a); o.connect(b); a.connect(mix); b.connect(mix); mix.connect(g); this.env(g, t, dur * 0.25, vol, dur * 0.75); g.connect(this.master);
+    o.start(t); lfo.start(t); o.stop(t + dur + 0.1); lfo.stop(t + dur + 0.1);
+    this.burst({ type: 'bandpass', f: v1 * 1.6, q: 2, vol: vol * 0.25, a: dur * 0.2, dec: dur * 0.7, delay: t - c.currentTime }); // ar/respiração
   }
+  groan(v = 1, type = 'walker') { if (!this.ok || !this.throttle('groan', 700)) return;
+    const t = this.ctx.currentTime, r = Math.random();
+    if (type === 'brute') this.zvoice(t, { f: 55 + r * 15, f2: 40, dur: 1.4, vol: 0.16 * v, v1: 320, v2: 700, rough: 0.5 });
+    else if (type === 'runner') this.zvoice(t, { f: 180 + r * 60, f2: 120, dur: 0.6, vol: 0.09 * v, v1: 900, v2: 2200, rough: 0.6 });
+    else if (type === 'spitter') this.zvoice(t, { f: 90 + r * 20, f2: 70, dur: 1.1, vol: 0.1 * v, v1: 500, v2: 1200, gurgle: 1 });
+    else this.zvoice(t, { f: 85 + r * 35, f2: 60 + r * 10, dur: 1.0 + r * 0.5, vol: 0.11 * v, v1: 480 + r * 120, v2: 1100, rough: 0.35 });
+  }
+  // rosnado curto quando o zumbi dá o bote
+  snarl(type = 'walker', v = 1) { if (!this.ok || !this.throttle('snarl', 260)) return;
+    const t = this.ctx.currentTime, low = type === 'brute';
+    this.zvoice(t, { f: low ? 70 : 140, f2: low ? 50 : 95, dur: low ? 0.5 : 0.32, vol: (low ? 0.15 : 0.1) * v, v1: low ? 380 : 750, v2: low ? 800 : 1700, rough: 0.8 });
+  }
+  // ---------- rádio: clique + chiado curto antes e depois da fala
+  radioClick(end = false) { if (!this.ok) return;
+    this.tone({ type: 'square', f: end ? 1300 : 1900, vol: 0.05, dec: 0.05, lp: 4000 });
+    this.burst({ type: 'bandpass', f: 2200, q: 0.8, vol: 0.09, a: 0.005, dec: end ? 0.25 : 0.18, delay: 0.03 });
+  }
+  // ---------- ambiente por clima: noite (grilos e coruja) e deserto (rajadas de vento)
+  setAmbience(kind) {
+    if (this.amb) { this.amb.stop?.(); clearInterval(this.amb.timer); try { this.amb.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3); } catch { /* */ } this.amb = null; }
+    if (!this.ctx || !kind) return;
+    const c = this.ctx, g = c.createGain(); g.gain.value = 0.9; g.connect(this.master);
+    const A = this.amb = { kind, g, timer: 0 };
+    if (kind === 'desert') { // vento contínuo com rajadas
+      const n = this.src(true), f = c.createBiquadFilter(), wg = c.createGain(); f.type = 'bandpass'; f.frequency.value = 380; f.Q.value = 0.9; wg.gain.value = 0.05;
+      n.connect(f); f.connect(wg); wg.connect(g); n.start(); A.stop = () => { try { n.stop(); } catch { /* */ } };
+      A.timer = setInterval(() => { if (!this.ok) return; const t = c.currentTime, k = 0.04 + Math.random() * 0.1; wg.gain.setTargetAtTime(k, t, 0.8); f.frequency.setTargetAtTime(250 + Math.random() * 500, t, 1.2); }, 1600);
+    }
+    if (kind === 'night') {
+      A.timer = setInterval(() => {
+        if (!this.ok) return; const t = c.currentTime;
+        for (let i = 0; i < 3; i++) if (Math.random() < 0.7) { const f0 = 4200 + Math.random() * 900, d = Math.random() * 0.8; for (let k = 0; k < 3; k++) { const o = c.createOscillator(), og = c.createGain(); o.frequency.value = f0; this.env(og, t + d + k * 0.06, 0.004, 0.012, 0.035); o.connect(og); og.connect(g); o.start(t + d + k * 0.06); o.stop(t + d + k * 0.06 + 0.06); } }
+        if (Math.random() < 0.06) for (const [dt, f0] of [[0, 390], [0.45, 370]]) { const o = c.createOscillator(), og = c.createGain(); o.frequency.setValueAtTime(f0, t + dt); o.frequency.linearRampToValueAtTime(f0 * 0.92, t + dt + 0.35); this.env(og, t + dt, 0.06, 0.05, 0.32); o.connect(og); og.connect(g); o.start(t + dt); o.stop(t + dt + 0.5); }
+      }, 900);
+    }
+  }
+  stopAmbience() { this.setAmbience(null); }
   // ---------- música de fundo (gerada aqui mesmo: bumbo, caixa militar, baixo, acordes e arpejo)
   // style: { bpm, dark } — missões noturnas são mais lentas e sem melodia
   get musicOn() { try { return localStorage.getItem('music') !== '0'; } catch { return true; } }

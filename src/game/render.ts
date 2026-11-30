@@ -84,6 +84,33 @@ function scaledSprite(key, dpr, sp, which) {
   const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(sp[which], 0, 0, c.width, c.height); BAKE.set(k, c); return c;
 }
 
+// ---------------------------------------------------------------- zumbis animados
+// A partir do desenho original, cada zumbi é cortado no quadril: tronco + perna de trás + perna
+// da frente. As pernas balançam em sentidos opostos e o tronco sobe/desce e gira um pouco →
+// 8 quadros de caminhada por tipo, "assados" uma vez só (nenhuma imagem nova para baixar).
+const ZHIP = [0.53, 0.48, 0.56, 0.62], ZN = 8, ZSWING = [0.3, 0.42, 0.22, 0.24];
+function zombieFrames(v, sp, dpr) {
+  const key = 'ZF' + v + '|' + dpr; let F = BAKE.get(key); if (F) return F;
+  const w = sp.w, h = sp.h, src = sp.img, k = src.width / w, hip = h * ZHIP[v], mid = w * 0.5;
+  const padX = w * 0.35, padT = h * 0.12, padB = h * 0.1, cw = w + padX * 2, ch = h + padT + padB;
+  const frames = [];
+  for (let i = 0; i < ZN; i++) {
+    const ph = (i / ZN) * Math.PI * 2, sw = Math.sin(ph) * ZSWING[v], bob = Math.abs(Math.cos(ph)) * h * 0.035, sway = Math.sin(ph) * 0.035;
+    const c = document.createElement('canvas'); c.width = Math.ceil(cw * dpr); c.height = Math.ceil(ch * dpr);
+    const g = c.getContext('2d'); g.scale(dpr, dpr); g.translate(padX, padT); g.imageSmoothingQuality = 'high';
+    const leg = (x0, x1, ang) => { // metade das pernas girando em volta do quadril
+      g.save(); g.translate((x0 + x1) / 2, hip); g.rotate(ang); g.translate(-(x0 + x1) / 2, -hip);
+      g.drawImage(src, x0 * k, (hip - 2) * k, (x1 - x0) * k, (h - hip + 2) * k, x0, hip - 2, x1 - x0, h - hip + 2); g.restore();
+    };
+    leg(0, mid, -sw); leg(mid, w, sw); // perna de trás, depois a da frente
+    g.save(); g.translate(mid, hip); g.rotate(sway); g.translate(-mid, -hip - bob);
+    g.drawImage(src, 0, 0, w * k, (hip + 3) * k, 0, 0, w, hip + 3); g.restore();
+    const white = document.createElement('canvas'); white.width = c.width; white.height = c.height; const wg = white.getContext('2d'); wg.drawImage(c, 0, 0); wg.globalCompositeOperation = 'source-in'; wg.fillStyle = '#fff'; wg.fillRect(0, 0, white.width, white.height);
+    frames.push({ c, white });
+  }
+  F = { frames, ox: padX + w / 2, oy: padT + h, cw, ch }; BAKE.set(key, F); return F;
+}
+
 export const RenderMethods = {
   // Desenha 1 ou 2 viewports (tela dividida); cada uma com câmera e HUD do seu jogador.
   render() {
@@ -126,6 +153,7 @@ export const RenderMethods = {
     this.drawGround(g); this.drawGroundFx(g); if (this.tut) this.drawTutMarks(g); this.drawWorld(g); this.drawProjectiles(g); this.drawParticles(g);
     g.restore();
     if (!this.versus) this.drawWeather(g); // anoitecer, chuva, noite (missões 4–10)
+    if (this.cinematic) return; // gravação do vídeo de abertura: só o mundo, sem painel
     this.drawTags(g); this.drawCrosshair(g);
     const t = this.tank;
     if (this.q > 0) {
@@ -139,6 +167,7 @@ export const RenderMethods = {
     if (this.cur.alive && t.hp < 35) { const a = (0.18 + Math.sin(this.t * 6) * 0.1) * (1 - t.hp / 35); const vg = g.createRadialGradient(vw / 2, vh / 2, vh * 0.3, vw / 2, vh / 2, Math.max(vw, vh) * 0.7); vg.addColorStop(0, 'rgba(160,0,0,0)'); vg.addColorStop(1, `rgba(160,0,0,${a * 3})`); g.fillStyle = vg; g.fillRect(0, 0, vw, vh); }
     this.drawHUD(g, split);
     if (this.tut) this.drawTutorial(g);
+    this.drawRadio(g);
   },
   // Etiquetas J1/J2 sobre os tanques (cooperativo/versus/online)
   drawTags(g) {
@@ -271,6 +300,7 @@ export const RenderMethods = {
     for (const pk of this.pickups) { const s = this.iso(pk.x, pk.y); if (inView(s, 90, 130)) list.push({ d: pk.x + pk.y, f: () => this.drawPickup(g, pk, s) }); }
     for (const n of this.nests) { const s = this.iso(n.x, n.y); if (inView(s, 140, 160)) list.push({ d: n.x + n.y, f: () => this.drawNest(g, n, s) }); }
     for (const z of this.zombies) { const s = this.iso(z.x, z.y); if (inView(s, 70, 110)) list.push({ d: z.x + z.y, f: () => this.drawZombie(g, z, s) }); }
+    if (this.corpses.length) { this.corpses = this.corpses.filter((c) => this.t - c.t0 < 2.7); for (const c of this.corpses) { const s = this.iso(c.x, c.y); if (inView(s, 110, 110)) list.push({ d: c.x + c.y - 30, f: () => this.drawCorpse(g, c, s) }); } }
     const op = this.mission.outpost;
     for (const a of this.allies) if (a.hp > 0) { const s = this.iso(a.x, a.y, a.z || 0); if (inView(s, 70, 110)) list.push({ d: a.stay && op ? op[0] + op[1] : a.x + a.y, f: () => this.drawSoldier(g, a, s) }); }
     this.drawConvoy(g, list, inView);
@@ -313,13 +343,30 @@ export const RenderMethods = {
   },
 
   drawZombie(g, z, s) {
-    const sp = this.A.zombies[z.v], w = sp.w, h = sp.h, flip = (Math.cos(z.a) - Math.sin(z.a)) < 0 ? -1 : 1, bob = Math.abs(Math.sin(z.walk)) * (z.type === 'runner' ? 4 : 2.5), lean = Math.sin(z.walk) * 0.05;
-    const dpr = this.dpr, img = scaledSprite('Z' + z.v, dpr, sp, 'img');
-    if (this.q > 0) { g.save(); g.globalAlpha = 0.32; g.transform(1, 0, -0.5, -0.2, s.x, s.y + 1); g.scale(flip, 1); g.drawImage(scaledSprite('Z' + z.v, dpr, sp, 'shadow'), -w / 2, -h, w, h); g.restore(); }
-    else { g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(s.x + 3, s.y + 2, w * 0.35, 4, 0, 0, 7); g.fill(); }
-    g.save(); g.translate(s.x, s.y + 3); g.rotate(lean); g.scale(flip, 1); g.drawImage(img, -w / 2, -h - bob, w, h);
-    if (z.flash > 0) { g.globalAlpha = 0.75; g.drawImage(scaledSprite('Z' + z.v, dpr, sp, 'white'), -w / 2, -h - bob, w, h); } g.restore();
+    const sp = this.A.zombies[z.v], w = sp.w, h = sp.h, flip = (Math.cos(z.a) - Math.sin(z.a)) < 0 ? -1 : 1, dpr = this.dpr;
+    const F = zombieFrames(z.v, sp, dpr), fi = ((Math.floor(z.walk / (Math.PI * 2) * ZN) % ZN) + ZN) % ZN, fr = F.frames[fi];
+    const lunge = z.lunge > 0 ? Math.sin((1 - z.lunge / 0.3) * Math.PI) : 0; // bote do ataque
+    const rise = z.rise > 0 ? z.rise / 0.6 : 0; // saindo da terra
+    if (!rise) {
+      if (this.q > 0) { g.save(); g.globalAlpha = 0.32; g.transform(1, 0, -0.5, -0.2, s.x, s.y + 1); g.scale(flip, 1); g.drawImage(scaledSprite('Z' + z.v, dpr, sp, 'shadow'), -w / 2, -h, w, h); g.restore(); }
+      else { g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(s.x + 3, s.y + 2, w * 0.35, 4, 0, 0, 7); g.fill(); }
+    }
+    g.save();
+    if (rise) { g.beginPath(); g.rect(s.x - w * 1.5, s.y - h * 2, w * 3, h * 2 + 5); g.clip(); }
+    g.translate(s.x + flip * lunge * 10, s.y + 3 + rise * h * 0.95); g.scale(flip, 1); g.rotate(lunge * 0.32 + Math.sin(z.walk) * 0.02);
+    g.drawImage(fr.c, -F.ox, -F.oy, F.cw, F.ch);
+    if (z.flash > 0) { g.globalAlpha = 0.75; g.drawImage(fr.white, -F.ox, -F.oy, F.cw, F.ch); }
+    g.restore();
+    if (rise) { g.fillStyle = 'rgba(60,44,26,.75)'; g.beginPath(); g.ellipse(s.x, s.y + 3, w * 0.5, 7, 0, 0, 7); g.fill(); }
     if (z.hp < z.max) { const bw = 26, y = s.y - h - 8; g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(s.x - bw / 2 - 1, y - 1, bw + 2, 5); g.fillStyle = z.hp / z.max > 0.4 ? '#e8c53a' : '#e33'; g.fillRect(s.x - bw / 2, y, bw * z.hp / z.max, 3); }
+  },
+  // zumbi abatido: tomba para trás, fica no chão e some aos poucos
+  drawCorpse(g, c, s) {
+    const sp = this.A.zombies[c.v], F = zombieFrames(c.v, sp, this.dpr), age = this.t - c.t0;
+    const k = Math.min(1, age / 0.38), fall = 1 - (1 - k) * (1 - k), alpha = age < 1.7 ? 1 : Math.max(0, 1 - (age - 1.7) / 0.9);
+    if (alpha <= 0) return;
+    g.save(); g.globalAlpha = alpha; g.translate(s.x, s.y + 3 + fall * 4); g.scale(c.f, 1); g.rotate(-fall * 1.42);
+    g.drawImage(F.frames[0].c, -F.ox, -F.oy, F.cw, F.ch); g.restore();
   },
 
   drawSoldier(g, a, s) {

@@ -11,6 +11,7 @@ import { RenderMethods } from './render';
 import { Ground, ROAD, roadDist, setRoad, TREE_FALL, TREE_LIE, TREE_FADE } from './ground';
 import { World2 } from './world2';
 import { Tutorial } from './tutorial';
+import { Radio, loadVoices, stopVoice, pauseVoice } from './radio';
 import { TankRenderer, worldLenFor, TANKS, mountPoints } from './tank';
 import { Sound } from './audio';
 import { Input } from './input';
@@ -84,7 +85,7 @@ export class Game {
     };
     this.raf = requestAnimationFrame(loop);
   }
-  destroy() { Sound.rainStop(); Sound.musicStop(true); document.removeEventListener('visibilitychange', this.onVis); removeEventListener('pagehide', this.onVis); cancelAnimationFrame(this.raf); this.input.unbind(); removeEventListener('resize', this.onRs); }
+  destroy() { stopVoice(); Sound.setAmbience(null); Sound.rainStop(); Sound.musicStop(true); document.removeEventListener('visibilitychange', this.onVis); removeEventListener('pagehide', this.onVis); cancelAnimationFrame(this.raf); this.input.unbind(); removeEventListener('resize', this.onRs); }
 
   // Qualidade adaptativa: baixa resolução/partículas se o aparelho não sustenta ~45 fps.
   perf(ms) {
@@ -97,7 +98,7 @@ export class Game {
     this.fullW = innerWidth; this.fullH = innerHeight; this.vw = this.fullW; this.vh = this.fullH; this.vx = 0; this.vy = 0;
     this.c.width = Math.round(this.fullW * this.dpr); this.c.height = Math.round(this.fullH * this.dpr); this.c.style.width = this.fullW + 'px'; this.c.style.height = this.fullH + 'px';
   }
-  togglePause() { if (this.over) return; this.paused = !this.paused; if (this.mode !== 'online') Sound.setPaused(this.paused); GameStateAPI.emit('onPause', this.paused); }
+  togglePause() { if (this.over) return; this.paused = !this.paused; pauseVoice(this.paused); if (this.mode !== 'online') Sound.setPaused(this.paused); GameStateAPI.emit('onPause', this.paused); }
 
   // Viewports: 1 jogador = tela cheia; 2 locais = tela dividida (lado a lado em paisagem, empilhada em retrato)
   getViews() {
@@ -114,7 +115,7 @@ export class Game {
     RNG = mulberry32(this.seed);
     this.t = 0; this.score = 0; this.kills = 0; this.shake = 0; this.result = null; this.winner = -1; this.zid = 1;
     this.bullets = []; this.shells = []; this.parts = []; this.smokes = []; this.mines = []; this.mortars = []; this.missiles = []; this.enemyShots = [];
-    this.zombies = []; this.allies = []; this.props = []; this.nests = []; this.decor = []; this.rocks = [];
+    this.zombies = []; this.corpses = []; this.allies = []; this.props = []; this.nests = []; this.decor = []; this.rocks = [];
     this.rockets = []; this.grenades = []; this.pickups = []; this.fallingTrees = [];
     const M = this.mission; setRoad(M.road);
     const starts = this.versus ? [[2900, 2900, -Math.PI * 0.75], [330, 330, Math.PI * 0.25]] : M.start;
@@ -159,6 +160,9 @@ export class Game {
     if (!this.versus) this.setupSiege(M);
     this.flashL = 0; this.boltT = undefined; this._rain = null;
     if (TH.rain) Sound.rainStart(); else Sound.rainStop();
+    this.rQ = []; this.rSaid = new Set(); this.radioMsg = null; this.rLow = -99; this.rHorde = -99; this.rWait = -99; loadVoices();
+    if (!this.versus && M.type !== 'tutorial') this.say('start_' + M.id, 1.4);
+    Sound.setAmbience(this.versus ? null : TH.night ? 'night' : TH.ground === 'sand' ? 'desert' : null);
     Sound.musicStart({ bpm: this.versus ? 112 : TH.night ? 84 : M.type === 'tutorial' ? 96 : M.id === 'ninhomae' ? 118 : 104, dark: !!TH.night });
     this.waveT = this.versus ? 20 : M.type === 'defesa' ? 6 : 9; this.wave = 0; this.progress = 0; this.fragGoal = VERSUS_FRAGS;
     this.phase = this.versus ? `VERSUS · primeiro a ${VERSUS_FRAGS} abates` : '';
@@ -301,12 +305,13 @@ export class Game {
     for (const p of this.props) if (p.hp !== undefined && p.hp > 0 && dist(p, { x, y }) < R + p.r) { p.hp -= dmg; if (p.hp <= 0) { if (p.type !== 'fence') this.ground.crater(p.x, p.y, 16); this.e({ k: 'p', id: p.id }); if (p.type === 'barrel') setTimeout(() => !this.over && this.explode(p.x, p.y, 110, 80), 80); } }
     if (this.versus && dmg > 0) for (const q of this.players) if (q.alive && q.i !== owner) { const d = dist(q.t, { x, y }); if (d < R + 20) this.damageTank(q, dmg * 0.42 * (1 - d / (R + 20) * 0.6), owner); }
   }
-  hitNest(n, d) { n.hit = 0.12; n.hp -= d; if (n.hp <= 0) { n.hp = 0; this.addScore(1000); this.explode(n.x, n.y, 150, 60); } }
+  hitNest(n, d) { n.hit = 0.12; n.hp -= d; if (n.hp <= 0) { n.hp = 0; this.nestRadio(); this.addScore(1000); this.explode(n.x, n.y, 150, 60); } }
   addScore(v) { this.score += v; GameStateAPI.emit('onScoreUpdate', { score: this.score, kills: this.kills }); }
   damageTank(p, d, src = -1) {
     const t = p.t; if (!p.alive || this.over || p.gone) return;
     d *= p.stats.armor; if (t.shield > 0) { const s = Math.min(t.shield, d * 0.7); t.shield -= s; d -= s; }
-    t.hp -= d; if (this.mission.type === 'tutorial' && t.hp < 25) t.hp = 25; t.hit = 0.25; this.e({ k: 'h', p: p.i });
+    t.hp -= d; if (this.mission.type === 'tutorial' && t.hp < 25) t.hp = 25; t.hit = 0.25;
+    if (t.hp < 30 && t.hp > 0 && this.t - this.rLow > 35) { this.rLow = this.t; this.say('blindagem', 0, false); } this.e({ k: 'h', p: p.i });
     if (this.locals.includes(p.i)) { this.shake = Math.max(this.shake, 4); Sound.hit(); }
     if (t.hp <= 0) this.killTank(p, src);
   }
@@ -337,7 +342,8 @@ export class Game {
     if (this.over) return;
     this.over = true; this.result = res; Sound.setEngineActive(false);
     const localWin = this.versus ? this.locals.includes(this.winner) || this.locals.length > 1 : res === 'victory';
-    localWin ? Sound.victory() : Sound.defeat();
+    localWin ? Sound.victory() : Sound.defeat(); Sound.setAmbience(null);
+    if (res === 'victory' && !this.versus && this.mission.type !== 'tutorial' && this.role !== 'client') { this.radioShow('vitoria'); this.e({ k: 'rd', key: 'vitoria' }); }
     this.e({ k: 'over', res, w: this.winner }); this.flushNet();
     const me = this.players[this.locals[0]];
     const tankName = this.locals.length > 1 ? this.players.map((p) => p.stats.name).join(' + ') : me.stats.name;
@@ -371,7 +377,7 @@ export class Game {
     const lead = this.players[this.locals[0]];
     Sound.engineUpdate(lead.alive ? lead.t.v : 0, lead.alive ? lead.t.turnVel : 0);
     this.updateFallingTrees(dt);
-    this.updateWorld(dt);
+    this.updateWorld(dt); this.radioTick();
     if (this.role === 'host') this.netTick(dt);
   }
   followCam(p, dt) {
@@ -501,11 +507,12 @@ export class Game {
     if (this.waveT <= 0 && alive.length && this.mission.type !== 'tutorial') {
       this.wave++; this.waveT = this.versus ? 25 : Math.max(10, 20 - this.wave * 0.45);
       const count = this.versus ? Math.min(6, 2 + this.wave) : Math.min(14, 4 + this.wave) + (this.players.length > 1 ? 3 : 0);
+      if (count >= 8 && this.t - this.rHorde > 50) { this.rHorde = this.t; this.say('horda', 0, false); }
       const SC = this.spawnCenters(alive);
       for (let i = 0; i < count; i++) { const t = SC.list[i % SC.list.length], a = rnd(0, 6.28), d = rnd(SC.d0, SC.d1); this.spawnZombie(clamp(t.x + Math.cos(a) * d, 20, W - 20), clamp(t.y + Math.sin(a) * d, 20, W - 20)); }
     }
     for (const n of this.nests) { if (n.hit > 0) n.hit -= dt; }
-    for (const n of this.nests) if (n.hp > 0 && this.nestActive(n)) { n.spawn -= dt; if (n.spawn <= 0) { n.spawn = (this.players.length > 1 ? 3 : 3.8) * (n.big ? 0.6 : 1) * (this.base ? 1.4 : 1); if (this.zombies.length < 90) this.spawnZombie(n.x + rnd(-40, 40), n.y + rnd(-40, 40)); } }
+    for (const n of this.nests) if (n.hp > 0 && this.nestActive(n)) { n.spawn -= dt; if (n.spawn <= 0) { n.spawn = (this.players.length > 1 ? 3 : 3.8) * (n.big ? 0.6 : 1) * (this.base ? 1.4 : 1); if (this.zombies.length < 90) { this.spawnZombie(n.x + rnd(-60, 60), n.y + rnd(30, 90)); const zn = this.zombies[this.zombies.length - 1]; zn.rise = 0.6; for (let q = 0; q < 4; q++) this.parts.push({ x: zn.x + rnd(-14, 14), y: zn.y + rnd(-8, 8), z: 2, vx: rnd(-40, 40), vy: rnd(-30, 30), vz: rnd(40, 110), life: 0.6, max: 0.6, k: 'debris' }); } } }
     // aliados
     const nestsLeft = this.nests.filter((n) => n.hp > 0).length;
     for (const a of this.allies) {
@@ -520,7 +527,8 @@ export class Game {
     }
     // zumbis
     for (const z of this.zombies) {
-      if (z.hp <= 0) continue; z.flash -= dt; z.atk -= dt;
+      if (z.hp <= 0) { if (!z.dead) this.zDie(z); continue; } // morto por tiro/explosão neste quadro
+      z.flash -= dt; z.atk -= dt; if (z.lunge > 0) z.lunge -= dt; if (z.rise > 0) z.rise -= dt;
       const T = z.dummy || (z.sg && this.siegeStep(z, dt)) ? null : this.zTarget(z);
       if (T) {
       const { tgt, tgtP, bd } = T;
@@ -528,16 +536,17 @@ export class Game {
       z.a = ang; const range = z.type === 'spitter' ? 300 : T.range;
       if (bd > range) { z.x += Math.cos(ang) * z.sp * dt; z.y += Math.sin(ang) * z.sp * dt; z.walk += dt * z.sp / 8; }
       else if (z.atk <= 0) {
-        z.atk = z.type === 'spitter' ? 2.6 : z.type === 'brute' ? 1.7 : 1.3;
+        z.atk = z.type === 'spitter' ? 2.6 : z.type === 'brute' ? 1.7 : 1.3; z.lunge = 0.3;
+        if (z.type !== 'spitter' && Math.random() < 0.35) Sound.snarl(z.type, this.ear(z.x, z.y, 700));
         if (z.type === 'spitter') { const inacc = blind ? 0.6 : 0.1, a2 = ang + rnd(-inacc, inacc); Sound.spit(this.ear(z.x, z.y, 700)); this.enemyShots.push({ x: z.x, y: z.y, vx: Math.cos(a2) * 260, vy: Math.sin(a2) * 260, life: 1.7 }); }
         else this.zHit(T, z);
       }
       }
       z.x += z.kx * dt; z.y += z.ky * dt; z.kx *= 0.9; z.ky *= 0.9;
       for (const q of this.players) if (q.alive && Math.abs(q.t.v) > 120 && z.type !== 'brute' && dist(z, q.t) < 40) z.hp = 0; // atropelamento
-      if (z.hp <= 0) { this.kills++; this.addScore({ walker: 50, runner: 70, brute: 200, spitter: 90 }[z.type]); this.fxZombieDeath(z.x, z.y, z.r); this.e({ k: 'd', x: Math.round(z.x), y: Math.round(z.y), r: z.r }); }
+      if (z.hp <= 0) this.zDie(z);
     }
-    if (this.zombies.length && Math.random() < dt * 0.7) { const z = this.zombies[(Math.random() * this.zombies.length) | 0], v = this.ear(z.x, z.y, 650); if (v > 0.06) Sound.groan(v); }
+    if (this.zombies.length && Math.random() < dt * 0.7) { const z = this.zombies[(Math.random() * this.zombies.length) | 0], v = this.ear(z.x, z.y, 650); if (v > 0.06) Sound.groan(v, z.type); }
     this.updateConvoy(dt); this.sideFx(dt); this.weatherTick(dt);
     // separação simples (grade de células para não ser O(n²) com muitos zumbis)
     const cell = new Map();
@@ -552,7 +561,14 @@ export class Game {
     if (this.versus || this.over) return;
     this.objectives(nestsLeft, dt);
   }
-  fxZombieDeath(x, y, r) {
+  // abate: conta, pontua, efeito e aviso ao convidado (uma única vez por zumbi)
+  zDie(z) {
+    z.dead = true; this.kills++; this.addScore({ walker: 50, runner: 70, brute: 200, spitter: 90 }[z.type] || 50);
+    const zf = (Math.cos(z.a) - Math.sin(z.a)) < 0 ? -1 : 1; this.fxZombieDeath(z.x, z.y, z.r, z.v, zf);
+    this.e({ k: 'd', x: Math.round(z.x), y: Math.round(z.y), r: z.r, v: z.v, f: zf });
+  }
+  fxZombieDeath(x, y, r, v = 0, f = 1) {
+    if (this.corpses.length < 40) this.corpses.push({ x, y, v, f, t0: this.t });
     this.ground.blood(x, y, r * 1.5); Sound.splat(this.ear(x, y, 1000));
     for (let i = 0; i < (this.q ? 8 : 4); i++) this.parts.push({ x, y, z: 12, vx: rnd(-90, 90), vy: rnd(-90, 90), vz: rnd(40, 140), life: 0.6, max: 0.6, k: 'blood' });
   }
@@ -640,7 +656,7 @@ export class Game {
       case 'x': this.fxExplode(ev.x, ev.y, ev.R, ev.b); break;
       case 't': { const p = this.propList[ev.id]; if (p && p.state === 'standing') this.fellTree(p, ev.a); break; }
       case 'p': { const p = this.propList[ev.id]; if (p && p.hp > 0) { p.hp = 0; if (p.type !== 'fence') this.ground.crater(p.x, p.y, 16); } break; }
-      case 'd': this.fxZombieDeath(ev.x, ev.y, ev.r); break;
+      case 'd': this.fxZombieDeath(ev.x, ev.y, ev.r, ev.v || 0, ev.f || 1); break;
       case 'c': this.fxCannon(this.players[ev.p]); if (ev.p === me.i) this.shake = Math.max(this.shake, 8); break;
       case 'g': if (this.ear(this.players[ev.p].t.x, this.players[ev.p].t.y) > 0.2) Sound.mg(); break;
       case 'h': this.players[ev.p].t.hit = 0.25; if (ev.p === me.i) { Sound.hit(); this.shake = Math.max(this.shake, 4); } break;
@@ -649,6 +665,7 @@ export class Game {
       case 'r': Sound.rescue(); break;
       case 'cr': Sound.crush(); break;
       case 'l': ({ KeyE: () => Sound.smoke(), KeyR: () => Sound.missile(), KeyF: () => Sound.mine(), KeyC: () => Sound.mortar(), rk: () => Sound.rocket() })[ev.w]?.(); break;
+      case 'rd': this.radioShow(ev.key); break;
       case 'over': this.winner = ev.w; this.finish(ev.res); break;
     }
   }
@@ -685,4 +702,4 @@ export class Game {
     this.updateParts(dt);
   }
 }
-Object.assign(Game.prototype, RenderMethods, World2, Tutorial);
+Object.assign(Game.prototype, RenderMethods, World2, Tutorial, Radio);

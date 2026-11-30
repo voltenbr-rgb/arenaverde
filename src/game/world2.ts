@@ -226,7 +226,7 @@ export const World2 = {
   },
   hurtConvoy(c, d) {
     if (!c.alive) return; c.hp -= d; c.t.hit = 0.2;
-    if (c.hp <= 0) { c.hp = 0; c.alive = false; this.explode(c.t.x, c.t.y, 130, 0, true); for (const q of this.players) this.setToast(q, 'UM TANQUE DO COMBOIO FOI DESTRUÍDO!', '#ff8a7a', 3); }
+    if (c.hp <= 0) { c.hp = 0; c.alive = false; this.say('comboio_perda', 0, false); this.explode(c.t.x, c.t.y, 130, 0, true); for (const q of this.players) this.setToast(q, 'UM TANQUE DO COMBOIO FOI DESTRUÍDO!', '#ff8a7a', 3); }
   },
   updateConvoy(dt) {
     if (!this.convoy.length) return;
@@ -270,6 +270,7 @@ export const World2 = {
     if (T === 'guarita') {
       const left = this.zombies.filter((z) => z.sgo && z.hp > 0).length;
       this.progress = (done / tot) * 0.6 + (this.siegeTot ? (1 - left / this.siegeTot) * 0.4 : 0.4);
+      if (nestsLeft === 0 && left > 0) this.say('casas_ok');
       this.phase = nestsLeft > 0 ? `Destrua as casas (${done}/${tot}) · horda: ${left}` : left > 0 ? `Limpe a horda da guarita (${left})` : 'Soldados livres!';
       if (nestsLeft === 0 && left === 0) { this.addScore(2500 + this.allies.filter((a) => a.hp > 0).length * 400); this.finish('victory'); }
       return;
@@ -279,12 +280,14 @@ export const World2 = {
       if (!alive.length) return this.finish('defeat');
       this.progress = clamp(alive.reduce((s, c) => s + c.s / c.sEnd, 0) / alive.length, 0, 1);
       this.phase = `Escolte o comboio (${alive.length}/${this.convoy.length})` + (this.convoyWait ? ' · esperando você' : '');
+      if (this.convoyWait && this.t > 8 && this.t - this.rWait > 30) { this.rWait = this.t; this.say('comboio_espera', 0, false); }
       if (arr === alive.length) { this.addScore(2000 + alive.length * 800); this.finish('victory'); }
       return;
     }
     if (T === 'defesa') {
       const b = this.base; this.holdT = Math.max(0, this.holdT - dt);
       if (b.hp <= 0) { this.explode(b.x, b.y, 160, 0, true); return this.finish('defeat'); }
+      if (b.hp < b.max * 0.5) this.say('posto_ataque'); if (this.holdT <= 60) this.say('um_minuto');
       const s = Math.ceil(this.holdT); this.phase = `Defenda o posto de rádio ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · ${Math.round(b.hp / b.max * 100)}%`;
       this.progress = 1 - this.holdT / (M.hold || 180);
       if (this.holdT <= 0) { this.addScore(2500 + Math.round(b.hp / b.max * 2000)); this.finish('victory'); }
@@ -294,10 +297,18 @@ export const World2 = {
     const freed = this.allies.filter((a) => a.freed && a.hp > 0).length, living = this.allies.filter((a) => a.hp > 0).length;
     if (living === 0) return this.finish('defeat');
     const near = this.nearestPlayer(this.extract); const dEx = near ? dist(near.t, this.extract) : 9999;
+    if (nestsLeft === 0) this.say('ninhos_ok'); if (nestsLeft === 0 && freed === living) this.say('resgatados');
     if (nestsLeft > 0) this.phase = `Destrua os ninhos (${done}/${tot})`;
     else if (freed < living) this.phase = 'Resgate o esquadrão aliado';
     else { this.phase = 'Escolte até a extração'; if (dEx < 150) { this.addScore(2000 + living * 500); this.finish('victory'); } }
     this.progress = done / tot * 0.5 + (living ? freed / living : 0) * 0.2 + (nestsLeft === 0 && freed === living ? 0.3 * (1 - clamp(dEx / 2500, 0, 1)) : 0);
+  },
+  // fala da Central quando uma casa/ninho cai
+  nestRadio() {
+    if (this.versus || this.mission.type === 'tutorial') return;
+    const left = this.nests.filter((n) => n.hp > 0);
+    if (left.length === 1 && left[0].big) return this.say('so_a_mae');
+    if (left.length > 0) this.say('alvo_' + (1 + (this.nests.length - left.length - 1) % 3), 0.3, false);
   },
   // alvo da seta na borda da tela
   objTarget(t) {

@@ -6,12 +6,14 @@ import { Sound } from './game/audio';
 import { isTouchDevice } from './game/input';
 import { roomFromUrl } from './game/net';
 import { TANKS } from './game/tank';
+import { radioOn, setRadioOn } from './game/radio';
 import { MISSION_LIST, getMission, loadMission, markDone, doneMissions, isUnlocked, missionLabel, allStars, saveStars } from './game/missions';
 import Garage from './components/Garage';
 import ControlsHelp from './components/ControlsHelp';
 import OnlineLobby, { type OnlineStart } from './components/OnlineLobby';
 import TouchControls from './components/TouchControls';
 import Landing from './landing/Landing';
+import IntroVideo, { introSeen } from './components/IntroVideo';
 
 type Mode = 'solo' | 'coop' | 'versus' | 'online';
 type Screen = 'menu' | 'garage' | 'lobby' | 'game';
@@ -52,6 +54,7 @@ export default function App() {
   const [done, setDone] = useState<string[]>(() => doneMissions());
   const [stars, setStars] = useState<Record<string, number>>(() => allStars());
   const [music, setMusicOn] = useState(() => Sound.musicOn);
+  const [radio, setRadio] = useState(() => radioOn());
   const [gameKey, setGameKey] = useState(0);
   const [paused, setPaused] = useState(false);
   const [end, setEnd] = useState<any>(null);
@@ -61,8 +64,11 @@ export default function App() {
   const touch = useMemo(() => isTouchDevice(), []);
   const [portrait, setPortrait] = useState(() => innerHeight > innerWidth);
   const [short, setShort] = useState(() => innerHeight < 560);
+  const [intro, setIntro] = useState(false);
   const [fs, setFs] = useState(false);
   useEffect(() => { const f = () => setFs(isFullscreen()); document.addEventListener('fullscreenchange', f); document.addEventListener('webkitfullscreenchange', f); return () => { document.removeEventListener('fullscreenchange', f); document.removeEventListener('webkitfullscreenchange', f); }; }, []);
+  // abertura em vídeo: toca sozinha na primeira vez que a pessoa entra no jogo
+  useEffect(() => { if (view === 'game' && screen !== 'game' && !urlRoom && !introSeen()) setIntro(true); }, [view]);
   const toggleFs = () => (isFullscreen() ? exitFullscreen() : enterFullscreen()); // celular deitado: telas baixas pedem quadros compactos
 
   useEffect(() => { loadAssets().then(setAssets).catch(() => setError(true)); }, []);
@@ -163,6 +169,7 @@ export default function App() {
               <div className="mt-5 text-xs text-stone-400 flex flex-wrap gap-x-4 gap-y-1">
                 <span>{touch ? '📱 Controles de toque ativados' : '⌨️ Teclado e mouse'}</span>
                 <span>🎮 Controles de videogame funcionam automaticamente</span>
+                <button onClick={() => setIntro(true)} className="underline text-amber-200">🎬 ver abertura</button>
                 {CAN_FS && <button onClick={toggleFs} className="underline text-amber-200">{fs ? '🗗 sair da tela cheia' : '⛶ jogar em tela cheia'}</button>}
                 {error && <span className="text-red-300">Erro ao carregar a arte</span>}
                 {!assets && !error && <span className="animate-pulse">Carregando arte…</span>}
@@ -271,6 +278,7 @@ export default function App() {
               <button className={green} onClick={() => game.current?.togglePause()}>CONTINUAR</button>
               {CAN_FS && <button className={gray} onClick={toggleFs}>{fs ? '🗗 SAIR DA TELA CHEIA' : '⛶ TELA CHEIA'}</button>}
               <button className={gray} onClick={toggleMusic}>{music ? '🎵 MÚSICA: LIGADA' : '🎵 MÚSICA: DESLIGADA'}</button>
+              <button className={gray} onClick={() => setRadio(setRadioOn(!radio))}>{radio ? '📻 VOZES: LIGADAS' : '📻 VOZES: DESLIGADAS'}</button>
               {tutorial && <button className={gray} onClick={skipTutorial}>PULAR TREINAMENTO</button>}
               {cfg.mode !== 'online' && <button className={gray} onClick={restart}>REINICIAR</button>}
               <button className={gray} onClick={toMenu}>MENU</button>
@@ -321,6 +329,7 @@ export default function App() {
           )}
         </div></div>
       )}
+      {intro && <IntroVideo onClose={() => setIntro(false)} />}
     </div>
   );
 }

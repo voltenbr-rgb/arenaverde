@@ -150,6 +150,12 @@ O código pode ser usado como base para seus jogos. A arte em `src/assets/` foi 
 
 **Música:** gerada pelo próprio jogo (sem arquivos para baixar), mais lenta e sombria nas missões noturnas; liga/desliga no menu de pausa.
 
+**Rádio da Central:** 24 falas com legenda (início de cada missão, casa destruída, horda, blindagem crítica, comboio, vitória). Hoje usa a voz em português do próprio aparelho; arquivos gravados (ElevenLabs) entram sozinhos ao colocá-los em `public/voz/` — veja `docs/ROTEIRO_VOZES.md`. Liga/desliga na pausa.
+
+**Zumbis animados:** 8 quadros de caminhada por tipo (gerados a partir do desenho original), bote no ataque, queda ao morrer e surgindo da terra perto das casas. Gemidos e rosnados diferentes para cada tipo; grilos/coruja à noite e vento no deserto.
+
+**Abertura em vídeo:** `public/video/abertura.mp4` (HD) e `abertura_480.mp4` (celular), gravados com o próprio jogo. Toca na primeira vez que a pessoa entra (com PULAR), fica na página inicial e no menu.
+
 **Pausa automática:** ao sair do app/aba, bloquear a tela ou receber ligação, o jogo pausa sozinho (no online só o som para).
 
 | Nº | Missão | Clima / terreno | Objetivo |

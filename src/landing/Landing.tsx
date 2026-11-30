@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import IntroVideo, { INTRO_SRC, INTRO_POSTER } from '../components/IntroVideo';
 import { TANKS } from '../game/tank';
 import TankPreview from '../components/TankPreview';
 import heroImg from '../assets/landing/hero.jpg';
@@ -85,6 +86,7 @@ const PlayBtn = ({ onClick, children, alt }: { onClick: () => void; children: Re
 );
 
 export default function Landing({ onPlay }: { onPlay: (mode?: string) => void }) {
+  const [intro, setIntro] = useState(false);
   const [shot, setShot] = useState<number | null>(null);
   const [tank, setTank] = useState('merkava');
   const [navSolid, setNavSolid] = useState(false);
@@ -135,6 +137,7 @@ export default function Landing({ onPlay }: { onPlay: (mode?: string) => void })
             <div className="mt-8 flex flex-wrap gap-3">
               <PlayBtn onClick={() => onPlay()}>▶ JOGAR AGORA</PlayBtn>
               <PlayBtn alt onClick={() => onPlay('online')}>🌐 JOGAR COM UM AMIGO</PlayBtn>
+              <PlayBtn alt onClick={() => setIntro(true)}>🎬 ASSISTIR ABERTURA</PlayBtn>
             </div>
             <div className="mt-8 flex flex-wrap gap-2 text-xs">
               {['💻 PC', '📱 Celular', '🎮 Gamepad', '🌐 Online', '⚡ Sem download'].map((b) => <span key={b} className="px-3 py-1.5 rounded-md bg-black/55 border border-stone-600/70 text-stone-200">{b}</span>)}
@@ -153,6 +156,14 @@ export default function Landing({ onPlay }: { onPlay: (mode?: string) => void })
               <div className="text-xs md:text-sm tracking-[0.25em] text-stone-400 uppercase mt-1">{l}</div>
             </Reveal>
           ))}
+        </div>
+      </section>
+
+      {/* ---------------- ABERTURA (vídeo) */}
+      <section id="abertura" className="pt-20 md:pt-28 px-5">
+        <SectionTitle eyebrow="ABERTURA" title="Veja o jogo em ação" text="30 segundos gravados no próprio jogo: dia, noite, deserto, tempestade e o Ninho-Mãe." />
+        <div className="max-w-5xl mx-auto rounded-2xl overflow-hidden border border-stone-700/70 shadow-2xl shadow-black/70 bg-black">
+          <video src={INTRO_SRC()} poster={INTRO_POSTER} controls playsInline muted preload="none" className="w-full aspect-video" />
         </div>
       </section>
 
@@ -361,6 +372,7 @@ export default function Landing({ onPlay }: { onPlay: (mode?: string) => void })
           <button className="absolute right-2 md:right-6 w-12 h-12 rounded-full bg-stone-800/90 border border-stone-500 text-white text-2xl" onClick={(e) => { e.stopPropagation(); setShot((shot + 1) % SHOTS.length); }} aria-label="Próxima">›</button>
         </div>
       )}
+      {intro && <IntroVideo onClose={() => setIntro(false)} />}
     </div>
   );
 }
