@@ -146,13 +146,15 @@ export const World2 = {
   nearStruct(x, y, M) {
     for (const [hx, hy] of M.houses || []) if (Math.hypot(hx - x, hy - y) < 130) return true;
     if (M.outpost && Math.hypot(M.outpost[0] - x, M.outpost[1] - y) < 230) return true;
+    if (M.tut) { for (const [dx, dy] of M.tut.dummies) if (Math.hypot(dx - x, dy - y) < 120) return true; if (Math.hypot(M.tut.move[0] - x, M.tut.move[1] - y) < 140) return true; }
     if (M.base && Math.hypot(M.base[0] - x, M.base[1] - y) < (M.clear || 260)) return true;
     for (const [x1, y1, x2, y2] of M.fences || []) { const dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy || 1, t = clamp(((x - x1) * dx + (y - y1) * dy) / l2, 0, 1); if (Math.hypot(x1 + dx * t - x, y1 + dy * t - y) < 55) return true; }
     return false;
   },
   setupMission(M, rnd0) {
     const T = M.type;
-    this.convoy = []; this.base = null; this.holdT = 0; this.siegeTot = 0;
+    this.convoy = []; this.base = null; this.holdT = 0; this.siegeTot = 0; this.tut = null;
+    if (T === 'tutorial') this.setupTutorial(M);
     if (T === 'resgate') { const [sx, sy] = M.squad || [1250, 1150]; for (let i = 0; i < 5; i++) this.allies.push({ x: sx - i * 22, y: sy + i * 18, hp: 60, a: -Math.PI * 0.75, cd: rnd0(0, 1), freed: false, walk: 0, v: i % 4 }); }
     if (T === 'guarita' && M.outpost) { const [ox, oy] = M.outpost; [[-18, -16], [16, -20], [-14, 18], [20, 14]].forEach(([dx, dy], i) => this.allies.push({ x: ox + dx, y: oy + dy, z: 76, stay: true, hp: 60, a: Math.PI * 0.25, cd: rnd0(0, 1), freed: false, walk: 0, v: i % 4 })); }
     if (T === 'defesa' && M.base) { this.base = { x: M.base[0], y: M.base[1], hp: M.base[2] || 500, max: M.base[2] || 500, r: 60 }; this.holdT = M.hold || 180; }
@@ -183,6 +185,7 @@ export const World2 = {
 
   // ---------- regras por quadro (anfitrião / local)
   nestActive(n) {
+    if (this.mission.type === 'tutorial') return false;
     if (this.mission.type === 'defesa') return true;
     if (this.nearestPlayer(n, 950)) return true;
     return this.convoy.some((c) => c.alive && dist(c.t, n) < 900);
@@ -256,6 +259,7 @@ export const World2 = {
   },
   objectives(nestsLeft, dt) {
     const M = this.mission, T = M.type, tot = this.nests.length, done = tot - nestsLeft;
+    if (T === 'tutorial') return this.tutorialStep(dt);
     if (T === 'destruir') {
       this.progress = done / tot;
       const mom = this.nests.find((n) => n.big && n.hp > 0);
@@ -297,6 +301,7 @@ export const World2 = {
   },
   // alvo da seta na borda da tela
   objTarget(t) {
+    if (this.mission.type === 'tutorial') return this.tutTarget();
     const T = this.mission.type, nest = this.nests.filter((n) => n.hp > 0).sort((a, b) => dist(a, t) - dist(b, t))[0];
     if (T === 'comboio') { const c = this.convoy.filter((c) => c.alive && !c.arrived).sort((a, b) => b.s - a.s)[0]; if (c && dist(c.t, t) > 700) return c.t; return nest || (c && c.t) || this.extract; }
     if (T === 'defesa') return this.base && dist(this.base, t) > 900 ? this.base : nest || this.base;

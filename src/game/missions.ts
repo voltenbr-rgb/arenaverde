@@ -28,19 +28,28 @@
 // Liga a campanha em sequência (cada missão libera a próxima). Desligado para testar todas.
 export const CAMPAIGN_LOCK = false;
 
+// star3: a 3ª estrela de cada missão — { t: segundos } (terminar em menos tempo), 'allies' (ninguém do
+// esquadrão morre), 'convoy' (os 3 tanques do comboio chegam) ou { base: % } (posto de rádio inteiro)
 export const MISSION_LIST = [
-  { id: 'resgate', n: 1, icon: '🚁', name: 'OPERAÇÃO RESGATE', tags: 'Dia · Resgate', desc: 'Destrua 3 ninhos, resgate o esquadrão e escolte até a extração.' },
-  { id: 'mata', n: 2, icon: '🌲', name: 'OPERAÇÃO MATA FECHADA', tags: 'Mata · Destruir', desc: 'Entre no mato fechado e destrua as 5 casas dos zumbis. Elas ficam longe da trilha.' },
-  { id: 'guarita', n: 3, icon: '🛖', name: 'GUARITA SITIADA', tags: 'Dia · Proteger', desc: 'Soldados presos numa guarita cercada pela horda. Destrua as 3 casas no caminho e limpe os zumbis em volta da cerca.' },
-  { id: 'comboio', n: 4, icon: '🏜️', name: 'COMBOIO DO DESERTO', tags: 'Deserto · Escolta', desc: '3 tanques aliados seguem em linha reta até a base. Escolte o comboio: se os 3 caírem, a missão falha.' },
-  { id: 'noite', n: 5, icon: '🌙', name: 'NOITE SEM LUA', tags: 'Noite · Destruir', desc: 'Escuridão total: só o farol do tanque ilumina. Ache e destrua as 5 casas dos zumbis.' },
-  { id: 'tempestade', n: 6, icon: '🌧️', name: 'TEMPESTADE', tags: 'Chuva · Resgate', desc: 'Chuva forte e lama. Destrua 3 ninhos, resgate o esquadrão e chegue à extração.' },
-  { id: 'vila', n: 7, icon: '🏘️', name: 'VILA CERCADA', tags: 'Dia · Defesa', desc: 'Defenda o posto de rádio da vila por 3 minutos. As 2 casas zumbis nas bordas mandam reforços.' },
-  { id: 'posto', n: 8, icon: '🗼', name: 'POSTO AVANÇADO', tags: 'Deserto · Proteger', desc: 'Uma guarita no deserto cercada por uma horda maior. Destrua 3 casas e liberte os soldados.' },
-  { id: 'meianoite', n: 9, icon: '⛈️', name: 'COMBOIO DA MEIA-NOITE', tags: 'Noite · Chuva · Escolta', desc: 'Noite e temporal: escolte 3 tanques pela estrada reta até a base.' },
-  { id: 'ninhomae', n: 10, icon: '🔥', name: 'NINHO-MÃE', tags: 'Anoitecer · Chefão', desc: 'Ao anoitecer, destrua as 4 casas e a Casa-Mãe, guardada por uma horda.' },
+  { id: 'treino', n: 0, icon: '🎓', name: 'TREINAMENTO', tags: 'Tutorial · pode pular', desc: 'Aprenda a dirigir, mirar, atirar e usar os equipamentos em 7 passos rápidos. Se já sabe jogar, pode pular.' },
+  { id: 'resgate', star3: 'allies', n: 1, icon: '🚁', name: 'OPERAÇÃO RESGATE', tags: 'Dia · Resgate', desc: 'Destrua 3 ninhos, resgate o esquadrão e escolte até a extração.' },
+  { id: 'mata', star3: { t: 300 }, n: 2, icon: '🌲', name: 'OPERAÇÃO MATA FECHADA', tags: 'Mata · Destruir', desc: 'Entre no mato fechado e destrua as 5 casas dos zumbis. Elas ficam longe da trilha.' },
+  { id: 'guarita', star3: { t: 330 }, n: 3, icon: '🛖', name: 'GUARITA SITIADA', tags: 'Dia · Proteger', desc: 'Soldados presos numa guarita cercada pela horda. Destrua as 3 casas no caminho e limpe os zumbis em volta da cerca.' },
+  { id: 'comboio', star3: 'convoy', n: 4, icon: '🏜️', name: 'COMBOIO DO DESERTO', tags: 'Deserto · Escolta', desc: '3 tanques aliados seguem em linha reta até a base. Escolte o comboio: se os 3 caírem, a missão falha.' },
+  { id: 'noite', star3: { t: 330 }, n: 5, icon: '🌙', name: 'NOITE SEM LUA', tags: 'Noite · Destruir', desc: 'Escuridão total: só o farol do tanque ilumina. Ache e destrua as 5 casas dos zumbis.' },
+  { id: 'tempestade', star3: 'allies', n: 6, icon: '🌧️', name: 'TEMPESTADE', tags: 'Chuva · Resgate', desc: 'Chuva forte e lama. Destrua 3 ninhos, resgate o esquadrão e chegue à extração.' },
+  { id: 'vila', star3: { base: 60 }, n: 7, icon: '🏘️', name: 'VILA CERCADA', tags: 'Dia · Defesa', desc: 'Defenda o posto de rádio da vila por 3 minutos. As 2 casas zumbis nas bordas mandam reforços.' },
+  { id: 'posto', star3: { t: 360 }, n: 8, icon: '🗼', name: 'POSTO AVANÇADO', tags: 'Deserto · Proteger', desc: 'Uma guarita no deserto cercada por uma horda maior. Destrua 3 casas e liberte os soldados.' },
+  { id: 'meianoite', star3: 'convoy', n: 9, icon: '⛈️', name: 'COMBOIO DA MEIA-NOITE', tags: 'Noite · Chuva · Escolta', desc: 'Noite e temporal: escolte 3 tanques pela estrada reta até a base.' },
+  { id: 'ninhomae', star3: { t: 420 }, n: 10, icon: '🔥', name: 'NINHO-MÃE', tags: 'Anoitecer · Chefão', desc: 'Ao anoitecer, destrua as 4 casas e a Casa-Mãe, guardada por uma horda.' },
 ];
 export const getMission = (id) => MISSION_LIST.find((m) => m.id === id) || MISSION_LIST[0];
+export const missionLabel = (m) => (m.n === 0 ? 'TREINAMENTO' : 'MISSÃO ' + String(m.n).padStart(2, '0'));
+
+// Estrelas (melhor resultado de cada missão), guardadas no aparelho
+const LSS = 'mission_stars';
+export function allStars() { try { return JSON.parse(localStorage.getItem(LSS) || '{}'); } catch { return {}; } }
+export function saveStars(id, n) { try { const s = allStars(); if (!(s[id] >= n)) { s[id] = n; localStorage.setItem(LSS, JSON.stringify(s)); } } catch { /* */ } }
 
 // Progresso da campanha (missões concluídas), guardado no aparelho
 const LSK = 'missions_done';
@@ -48,7 +57,7 @@ export function doneMissions() { try { return JSON.parse(localStorage.getItem(LS
 export function markDone(id) { try { const d = doneMissions(); if (!d.includes(id)) { d.push(id); localStorage.setItem(LSK, JSON.stringify(d)); } } catch { /* */ } }
 export function isUnlocked(id) {
   if (!CAMPAIGN_LOCK) return true;
-  const m = getMission(id); if (m.n === 1) return true;
+  const m = getMission(id); if (m.n <= 1) return true; // treino e missão 1 sempre abertas (o treino é opcional)
   const prev = MISSION_LIST.find((x) => x.n === m.n - 1); return doneMissions().includes(prev.id);
 }
 

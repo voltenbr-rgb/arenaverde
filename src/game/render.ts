@@ -123,7 +123,7 @@ export const RenderMethods = {
     const vw = this.vw, vh = this.vh;
     this.baseT(g); g.fillStyle = '#0d130a'; g.fillRect(0, 0, vw, vh);
     const sh = this.shake; g.save(); g.translate(rnd(-sh, sh) * 0.5, rnd(-sh, sh) * 0.5);
-    this.drawGround(g); this.drawGroundFx(g); this.drawWorld(g); this.drawProjectiles(g); this.drawParticles(g);
+    this.drawGround(g); this.drawGroundFx(g); if (this.tut) this.drawTutMarks(g); this.drawWorld(g); this.drawProjectiles(g); this.drawParticles(g);
     g.restore();
     if (!this.versus) this.drawWeather(g); // anoitecer, chuva, noite (missões 4–10)
     this.drawTags(g); this.drawCrosshair(g);
@@ -138,6 +138,7 @@ export const RenderMethods = {
     }
     if (this.cur.alive && t.hp < 35) { const a = (0.18 + Math.sin(this.t * 6) * 0.1) * (1 - t.hp / 35); const vg = g.createRadialGradient(vw / 2, vh / 2, vh * 0.3, vw / 2, vh / 2, Math.max(vw, vh) * 0.7); vg.addColorStop(0, 'rgba(160,0,0,0)'); vg.addColorStop(1, `rgba(160,0,0,${a * 3})`); g.fillStyle = vg; g.fillRect(0, 0, vw, vh); }
     this.drawHUD(g, split);
+    if (this.tut) this.drawTutorial(g);
   },
   // Etiquetas J1/J2 sobre os tanques (cooperativo/versus/online)
   drawTags(g) {
@@ -391,7 +392,7 @@ export const RenderMethods = {
     { const LW = 322 * sc, LH = 190 * sc;
       const draw = (g) => { g.scale(sc, sc);
     panel(g, 12, 12, 306, 170);
-    txt(g, (this.players.length > 1 ? P.name + ' · ' : 'MISSÃO ' + String(this.mission.n).padStart(2, '0') + ' · ') + this.stats.name, 26, 31, 10, this.players.length > 1 ? P.col : '#9fb070'); txt(g, this.versus ? 'VERSUS' : this.mission.name, 26, 48, this.mission.name.length > 18 ? 13 : 16, '#f0e6b4');
+    txt(g, (this.players.length > 1 ? P.name + ' · ' : (this.mission.n === 0 ? 'TREINAMENTO · ' : 'MISSÃO ' + String(this.mission.n).padStart(2, '0') + ' · ')) + this.stats.name, 26, 31, 10, this.players.length > 1 ? P.col : '#9fb070'); txt(g, this.versus ? 'VERSUS' : this.mission.name, 26, 48, this.mission.name.length > 18 ? 13 : 16, '#f0e6b4');
     txt(g, '▶ ' + this.phase, 26, 66, 11, '#ffd84a', 'left', '600');
     const hpc = t.hp > 55 ? ['#9be85a', '#3f8f1e'] : t.hp > 28 ? ['#ffd24a', '#c27a10'] : ['#ff6a5a', '#b02418'];
     txt(g, 'BLINDAGEM', 26, 87, 10, '#c6cba8'); gauge(g, 108, 78, 198, 11, t.hp / 100, hpc[0], hpc[1]); txt(g, Math.max(0, Math.round(t.hp)) + '%', 300, 87, 9, '#fff', 'right');

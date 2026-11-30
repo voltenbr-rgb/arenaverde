@@ -22,7 +22,7 @@ const SHOTS = [
   { src: coopImg, title: 'Cooperativo em tela dividida', text: 'Dois tanques, uma missão. Cada jogador com a sua câmera e o seu HUD.' },
   { src: versusImg, title: 'Versus: duelo de blindados', text: 'Tela dividida, J1 × J2. O primeiro a destruir o rival 5 vezes vence.' },
   { src: resgateImg, title: 'Resgate do esquadrão', text: 'Liberte os soldados, cubra a retirada com fumaça e escolte todos até a extração.' },
-  { src: garagemImg, title: 'Garagem com 10 lendas', text: 'Merkava, Abrams, Leopard, T-14 Armata e mais: cada um com visual e atributos próprios.' },
+  { src: garagemImg, title: 'Garagem com 10 lendas', text: 'Merkan, Abraxas, Leopax, T-14 Armada e mais: cada um com visual e atributos próprios.' },
   { src: mobileImg, title: 'No celular também', text: 'Joystick, mira automática e botões grandes. Jogue em qualquer lugar.' },
 ];
 const MODES = [
@@ -122,7 +122,7 @@ export default function Landing({ onPlay }: { onPlay: (mode?: string) => void })
 
       {/* ---------------- HERO */}
       <header className="relative min-h-[100svh] flex items-center overflow-hidden grain">
-        <img src={heroImg} alt="Tanque Merkava atacando um ninho de zumbis" className="absolute inset-0 w-full h-full object-cover" style={{ animation: 'kenburns 22s ease-in-out infinite alternate' }} />
+        <img src={heroImg} alt="Tanque atacando um ninho de zumbis" className="absolute inset-0 w-full h-full object-cover" style={{ animation: 'kenburns 22s ease-in-out infinite alternate' }} />
         <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/55 to-black/10" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#0a0d07] via-transparent to-black/40" />
         <div className="relative max-w-7xl mx-auto px-5 pt-24 pb-16 w-full">

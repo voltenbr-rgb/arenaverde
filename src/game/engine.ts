@@ -10,6 +10,7 @@ import { GameStateAPI } from './GameStateAPI';
 import { RenderMethods } from './render';
 import { Ground, ROAD, roadDist, setRoad, TREE_FALL, TREE_LIE, TREE_FADE } from './ground';
 import { World2 } from './world2';
+import { Tutorial } from './tutorial';
 import { TankRenderer, worldLenFor, TANKS, mountPoints } from './tank';
 import { Sound } from './audio';
 import { Input } from './input';
@@ -65,6 +66,12 @@ export class Game {
     this.qMax = this.touch ? 1 : 2; this.q = (this.touch || this.locals.length > 1) ? 1 : 2; this.frameEMA = 16; this.perfT = 0;
     this.paused = false; this.over = false; this.raf = 0;
     this.onRs = () => this.resize(); addEventListener('resize', this.onRs);
+    // Pausa automática: ao sair do app/aba, atender ligação ou bloquear a tela
+    this.onVis = () => {
+      if (document.hidden) { if (this.mode === 'online') Sound.setPaused(true); else if (!this.paused && !this.over) this.togglePause(); }
+      else if (this.mode === 'online') Sound.setPaused(false);
+    };
+    document.addEventListener('visibilitychange', this.onVis); addEventListener('pagehide', this.onVis);
     this.resize(); this.reset();
     if (this.net) this.wireNet();
     this.last = performance.now();
@@ -77,7 +84,7 @@ export class Game {
     };
     this.raf = requestAnimationFrame(loop);
   }
-  destroy() { Sound.rainStop(); cancelAnimationFrame(this.raf); this.input.unbind(); removeEventListener('resize', this.onRs); }
+  destroy() { Sound.rainStop(); Sound.musicStop(true); document.removeEventListener('visibilitychange', this.onVis); removeEventListener('pagehide', this.onVis); cancelAnimationFrame(this.raf); this.input.unbind(); removeEventListener('resize', this.onRs); }
 
   // Qualidade adaptativa: baixa resolução/partículas se o aparelho não sustenta ~45 fps.
   perf(ms) {
@@ -152,6 +159,7 @@ export class Game {
     if (!this.versus) this.setupSiege(M);
     this.flashL = 0; this.boltT = undefined; this._rain = null;
     if (TH.rain) Sound.rainStart(); else Sound.rainStop();
+    Sound.musicStart({ bpm: this.versus ? 112 : TH.night ? 84 : M.type === 'tutorial' ? 96 : M.id === 'ninhomae' ? 118 : 104, dark: !!TH.night });
     this.waveT = this.versus ? 20 : M.type === 'defesa' ? 6 : 9; this.wave = 0; this.progress = 0; this.fragGoal = VERSUS_FRAGS;
     this.phase = this.versus ? `VERSUS · primeiro a ${VERSUS_FRAGS} abates` : '';
     if (!this.versus) this.objectives(this.nests.length, 0);
@@ -298,7 +306,7 @@ export class Game {
   damageTank(p, d, src = -1) {
     const t = p.t; if (!p.alive || this.over || p.gone) return;
     d *= p.stats.armor; if (t.shield > 0) { const s = Math.min(t.shield, d * 0.7); t.shield -= s; d -= s; }
-    t.hp -= d; t.hit = 0.25; this.e({ k: 'h', p: p.i });
+    t.hp -= d; if (this.mission.type === 'tutorial' && t.hp < 25) t.hp = 25; t.hit = 0.25; this.e({ k: 'h', p: p.i });
     if (this.locals.includes(p.i)) { this.shake = Math.max(this.shake, 4); Sound.hit(); }
     if (t.hp <= 0) this.killTank(p, src);
   }
@@ -333,11 +341,11 @@ export class Game {
     this.e({ k: 'over', res, w: this.winner }); this.flushNet();
     const me = this.players[this.locals[0]];
     const tankName = this.locals.length > 1 ? this.players.map((p) => p.stats.name).join(' + ') : me.stats.name;
-    Sound.rainStop();
-    const RI = this.versus ? null : this.rescuedInfo();
+    Sound.rainStop(); Sound.musicStop();
+    const RI = this.versus ? null : this.rescuedInfo(), SI = res === 'victory' ? this.starInfo() : null;
     const payload = GameStateAPI.buildPayload({ score: this.score, time: this.t, kills: this.kills, rescued: RI ? RI.rescued : 0, result: res, tank: tankName, mission: this.versus ? 'Versus' : this.mission.name });
     if (!this.versus) GameStateAPI.submit(payload).catch(() => {});
-    GameStateAPI.emit(res === 'victory' ? 'onMissionComplete' : 'onPlayerDeath', { ...payload, ...(RI || {}), missionId: this.versus ? null : this.mission.id, mode: this.mode, winner: this.winner, frags: this.players.map((p) => p.frags), names: this.players.map((p) => p.name) });
+    GameStateAPI.emit(res === 'victory' ? 'onMissionComplete' : 'onPlayerDeath', { ...payload, ...(RI || {}), stars: SI ? SI.stars : 0, starCrit: SI ? SI.crit : null, tutorial: this.mission.type === 'tutorial', missionId: this.versus ? null : this.mission.id, mode: this.mode, winner: this.winner, frags: this.players.map((p) => p.frags), names: this.players.map((p) => p.name) });
   }
   inSmoke(o) { return this.smokes.some((s) => dist(s, o) < s.r); }
   spawnZombie(x, y) {
@@ -490,7 +498,7 @@ export class Game {
     // ondas e ninhos
     const alive = this.alivePlayers();
     this.waveT -= dt;
-    if (this.waveT <= 0 && alive.length) {
+    if (this.waveT <= 0 && alive.length && this.mission.type !== 'tutorial') {
       this.wave++; this.waveT = this.versus ? 25 : Math.max(10, 20 - this.wave * 0.45);
       const count = this.versus ? Math.min(6, 2 + this.wave) : Math.min(14, 4 + this.wave) + (this.players.length > 1 ? 3 : 0);
       const SC = this.spawnCenters(alive);
@@ -513,7 +521,7 @@ export class Game {
     // zumbis
     for (const z of this.zombies) {
       if (z.hp <= 0) continue; z.flash -= dt; z.atk -= dt;
-      const T = z.sg && this.siegeStep(z, dt) ? null : this.zTarget(z);
+      const T = z.dummy || (z.sg && this.siegeStep(z, dt)) ? null : this.zTarget(z);
       if (T) {
       const { tgt, tgtP, bd } = T;
       const blind = tgtP && this.inSmoke(tgt) && bd > 80; const ang = Math.atan2(tgt.y - z.y, tgt.x - z.x) + (blind ? Math.sin(this.t * 2 + z.walk) * 1.6 : 0);
@@ -677,4 +685,4 @@ export class Game {
     this.updateParts(dt);
   }
 }
-Object.assign(Game.prototype, RenderMethods, World2);
+Object.assign(Game.prototype, RenderMethods, World2, Tutorial);

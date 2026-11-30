@@ -1,5 +1,5 @@
 // @ts-nocheck
-// Merkava Mk.4 — renderizado como "heightmap": camadas empilhadas (extrusão) + texturas planas detalhadas no topo
+// MERKAN Mk.IV (inspirado no Merkava) — renderizado como "heightmap": camadas empilhadas (extrusão) + texturas planas detalhadas no topo
 import { mk } from './assets';
 import { TANK_LIST } from './tankdefs';
 
@@ -144,7 +144,7 @@ function extrude(P) {
 }
 
 // =====================================================================================
-// M1A2 ABRAMS — casco retangular, torre em cunha baixa e larga, turbina traseira, areia CARC
+// M1 ABRAXAS (inspirado no Abrams) — casco retangular, torre em cunha baixa e larga, turbina traseira, areia CARC
 const A_HULL = [[-66, -25], [46, -25], [62, -20], [70, -9], [70, 9], [62, 20], [46, 25], [-66, 25]];
 const A_TURRET = [[-28, -24], [12, -26], [32, -21], [44, -9], [44, 9], [32, 21], [12, 26], [-28, 24]];
 const A_BUSTLE = [[-60, -20], [-28, -23], [-28, 23], [-60, 20]];

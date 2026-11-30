@@ -212,6 +212,50 @@ class SoundFX {
     const f = 70 + Math.random() * 60; this.tone({ type: 'sawtooth', f, f2: f * 0.7, vol: 0.07 * v, a: 0.2, dec: 0.9, lp: 500 });
     this.tone({ type: 'sawtooth', f: f * 1.5, f2: f, vol: 0.03 * v, a: 0.2, dec: 0.8, lp: 700 });
   }
+  // ---------- música de fundo (gerada aqui mesmo: bumbo, caixa militar, baixo, acordes e arpejo)
+  // style: { bpm, dark } — missões noturnas são mais lentas e sem melodia
+  get musicOn() { try { return localStorage.getItem('music') !== '0'; } catch { return true; } }
+  setMusic(on) { try { localStorage.setItem('music', on ? '1' : '0'); } catch { /* */ } if (this.mus) this.mus.on = on; if (this.mus && this.ctx) this.mus.bus.gain.setTargetAtTime(on ? 0.5 : 0, this.ctx.currentTime, 0.3); return on; }
+  musicStart(style = {}) {
+    if (!this.ctx) return; this.musicStop(true);
+    const c = this.ctx, bus = c.createGain(); bus.gain.value = 0; bus.gain.setTargetAtTime(this.musicOn ? 0.5 : 0, c.currentTime, 1.5); bus.connect(this.master);
+    this.mus = { bus, step: 0, next: c.currentTime + 0.2, bpm: style.bpm || 104, dark: !!style.dark, on: this.musicOn, timer: setInterval(() => this.musicTick(), 60) };
+  }
+  musicStop(now = false) {
+    const m = this.mus; if (!m) return; this.mus = null; clearInterval(m.timer);
+    try { m.bus.gain.setTargetAtTime(0, this.ctx.currentTime, now ? 0.05 : 0.6); setTimeout(() => { try { m.bus.disconnect(); } catch { /* */ } }, now ? 300 : 3000); } catch { /* */ }
+  }
+  musicTick() {
+    const m = this.mus, c = this.ctx; if (!m || !c || c.state !== 'running') return;
+    const spb = 60 / m.bpm / 4; if (m.next < c.currentTime - 0.5) m.next = c.currentTime + 0.05; // voltou de uma pausa
+    while (m.next < c.currentTime + 0.3) { this.musicStep(m, m.step, m.next); m.next += spb; m.step++; }
+  }
+  mT(m, t, { type = 'sine', f, f2 = 0, vol = 0.1, a = 0.005, dec = 0.2, lp = 0 }) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + a + dec);
+    this.env(g, t, a, vol, dec); if (lp) { const fl = c.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = lp; o.connect(fl); fl.connect(g); } else o.connect(g);
+    g.connect(m.bus); o.start(t); o.stop(t + a + dec + 0.05);
+  }
+  mN(m, t, { type = 'bandpass', f = 1800, q = 0.8, vol = 0.1, dec = 0.1 }) {
+    const c = this.ctx, s = this.src(), fl = c.createBiquadFilter(), g = c.createGain(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+    this.env(g, t, 0.002, vol, dec); s.connect(fl); fl.connect(g); g.connect(m.bus); s.start(t, Math.random() * 1.5); s.stop(t + dec + 0.05);
+  }
+  musicStep(m, i, t) {
+    if (!m.on) return; // música desligada: não cria nenhuma nota
+    const s = i % 16, bar = Math.floor(i / 16) % 4, part = Math.floor(i / 64) % 4;
+    const ROOT = [0, -4, 3, -2][bar], minor = bar === 0, hz = (semi) => 110 * Math.pow(2, semi / 12);
+    // percussão
+    if (s === 0 || s === 8 || (bar === 3 && s === 10)) this.mT(m, t, { f: 130, f2: 42, vol: 0.55, dec: 0.22 });
+    if (s === 4 || s === 12) this.mN(m, t, { f: 1700, vol: 0.2, dec: 0.12 });
+    if (bar === 3 && s >= 13) this.mN(m, t, { f: 2000, vol: 0.09 + (s - 13) * 0.03, dec: 0.06 }); // rufar
+    if (!m.dark && s % 2 === 0) this.mN(m, t, { type: 'highpass', f: 7000, vol: 0.035, dec: 0.03 });
+    // baixo
+    if ([0, 3, 6, 8, 11, 14].includes(s)) this.mT(m, t, { type: 'sawtooth', f: hz(ROOT - 12), vol: 0.2, dec: 0.16, lp: m.dark ? 280 : 420 });
+    // acordes (pad)
+    if (s === 0) { const third = minor ? 3 : 4; for (const iv of [0, third, 7]) this.mT(m, t, { type: 'triangle', f: hz(ROOT + iv), vol: 0.045, a: 0.25, dec: 60 / m.bpm * 3.6, lp: 1300 }); }
+    // arpejo / melodia (só nas partes 2 e 4, e não à noite)
+    if (!m.dark && (part === 1 || part === 3) && s % 4 === 0) { const sc = [0, minor ? 3 : 4, 7, 12]; this.mT(m, t, { type: 'square', f: hz(ROOT + 12 + sc[(s / 4 + bar) % 4]), vol: 0.04, dec: 0.22, lp: 1900 }); }
+  }
+
   // chuva (ruído filtrado em loop) e trovão
   rainStart() { if (!this.ctx || this.rainN) return; const c = this.ctx, n = this.src(), hp = c.createBiquadFilter(), lp = c.createBiquadFilter(), g = c.createGain(); hp.type = 'highpass'; hp.frequency.value = 900; lp.type = 'lowpass'; lp.frequency.value = 6500; g.gain.value = 0; g.gain.setTargetAtTime(0.07, c.currentTime, 1); n.connect(hp); hp.connect(lp); lp.connect(g); g.connect(this.master); n.start(); this.rainN = { n, g }; }
   rainStop() { if (!this.rainN) return; const { n, g } = this.rainN; this.rainN = null; try { g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2); n.stop(this.ctx.currentTime + 1); } catch { /* */ } }

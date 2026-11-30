@@ -83,7 +83,7 @@ class GameStateAPIClass {
       playerId: this.playerId,
       playerName: this.playerName,
       mission: s.mission || 'Operação Resgate',
-      tank: s.tank || 'MERKAVA Mk.4',
+      tank: s.tank || 'MERKAN Mk.IV',
       score: Math.round(s.score),
       timeSeconds: Math.round(s.time),
       kills: s.kills,

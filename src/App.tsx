@@ -6,7 +6,7 @@ import { Sound } from './game/audio';
 import { isTouchDevice } from './game/input';
 import { roomFromUrl } from './game/net';
 import { TANKS } from './game/tank';
-import { MISSION_LIST, getMission, loadMission, markDone, doneMissions, isUnlocked } from './game/missions';
+import { MISSION_LIST, getMission, loadMission, markDone, doneMissions, isUnlocked, missionLabel, allStars, saveStars } from './game/missions';
 import Garage from './components/Garage';
 import ControlsHelp from './components/ControlsHelp';
 import OnlineLobby, { type OnlineStart } from './components/OnlineLobby';
@@ -41,6 +41,8 @@ export default function App() {
   const [cfg, setCfg] = useState<any>(null);
   const [loadingM, setLoadingM] = useState(false);
   const [done, setDone] = useState<string[]>(() => doneMissions());
+  const [stars, setStars] = useState<Record<string, number>>(() => allStars());
+  const [music, setMusicOn] = useState(() => Sound.musicOn);
   const [gameKey, setGameKey] = useState(0);
   const [paused, setPaused] = useState(false);
   const [end, setEnd] = useState<any>(null);
@@ -49,9 +51,10 @@ export default function App() {
   const [view, setView] = useState<'landing' | 'game'>(() => (urlRoom || location.hash === '#jogar' ? 'game' : 'landing'));
   const touch = useMemo(() => isTouchDevice(), []);
   const [portrait, setPortrait] = useState(() => innerHeight > innerWidth);
+  const [short, setShort] = useState(() => innerHeight < 560); // celular deitado: telas baixas pedem quadros compactos
 
   useEffect(() => { loadAssets().then(setAssets).catch(() => setError(true)); }, []);
-  useEffect(() => { const f = () => setPortrait(innerHeight > innerWidth); addEventListener('resize', f); return () => removeEventListener('resize', f); }, []);
+  useEffect(() => { const f = () => { setPortrait(innerHeight > innerWidth); setShort(innerHeight < 560); }; addEventListener('resize', f); return () => removeEventListener('resize', f); }, []);
   // Botão "voltar" do navegador: sai do menu do jogo e retorna à landing (nunca no meio de uma partida)
   useEffect(() => {
     const f = () => { if (location.hash !== '#jogar' && screen !== 'game') setView('landing'); else if (location.hash === '#jogar') setView('game'); };
@@ -63,7 +66,10 @@ export default function App() {
     const g = new (Game as any)(ref.current, assets, { ...cfg, touch }); game.current = g;
     const offs = [
       GameStateAPI.on('onPause', setPaused),
-      GameStateAPI.on('onMissionComplete', (e: any) => { setEnd(e); if (e?.missionId && e.mode !== 'versus') { markDone(e.missionId); setDone(doneMissions()); } }),
+      GameStateAPI.on('onMissionComplete', (e: any) => {
+        setEnd(e);
+        if (e?.missionId && e.mode !== 'versus') { markDone(e.missionId); setDone(doneMissions()); if (e.stars) { saveStars(e.missionId, e.stars); setStars(allStars()); } }
+      }),
       GameStateAPI.on('onPlayerDeath', setEnd),
       GameStateAPI.on('onMute', setMuted),
     ];
@@ -74,10 +80,11 @@ export default function App() {
   const pickMode = (m: Mode) => { setMode(m); setActive(0); setScreen('garage'); };
   // Cada missão é baixada só quando vai ser jogada (public/missions/<id>.json); depois fica no aparelho
   const fetchMission = async (id: string) => { setLoadingM(true); try { return await loadMission(id); } finally { setLoadingM(false); } };
-  const startLocal = async () => {
+  const startLocal = async (id?: string) => {
     Sound.init();
-    let md; try { md = await fetchMission(mode === 'versus' ? 'resgate' : mission); } catch { alert('Não foi possível baixar a missão. Verifique a internet e tente de novo.'); return; }
-    setEnd(null); setPaused(false); setCfg({ mode, kinds: mode === 'solo' ? [kinds[0]] : kinds, role: 'local', mission, missionData: md }); setGameKey((k) => k + 1); setScreen('game');
+    const mid = typeof id === 'string' ? id : mission; if (typeof id === 'string') setMission(id);
+    let md; try { md = await fetchMission(mode === 'versus' ? 'resgate' : mid); } catch { alert('Não foi possível baixar a missão. Verifique a internet e tente de novo.'); return; }
+    setEnd(null); setPaused(false); setCfg({ mode, kinds: mode === 'solo' ? [kinds[0]] : kinds, role: 'local', mission: mid, missionData: md }); setGameKey((k) => k + 1); setScreen('game');
   };
   const startOnline = async (s: OnlineStart) => {
     Sound.init();
@@ -97,6 +104,10 @@ export default function App() {
   const toLanding = () => { toMenu(); history.pushState(null, '', location.pathname + location.search); setView('landing'); };
   const restart = () => { Sound.init(); setEnd(null); setPaused(false); setGameKey((k) => k + 1); };
   const toggleMute = () => setMuted(Sound.toggle());
+  const toggleMusic = () => setMusicOn(Sound.setMusic(!music));
+  // Pular o treinamento: conta como visto e já deixa a missão 1 selecionada
+  const skipTutorial = () => { markDone('treino'); setDone(doneMissions()); setMission('resgate'); toGarage(); };
+  const tutorial = !!cfg?.missionData && cfg.missionData.type === 'tutorial';
   const two = mode === 'coop' || mode === 'versus';
   const modeInfo = MODES.find((m) => m.id === mode)!;
   const inGame = screen === 'game' && !!cfg;
@@ -171,7 +182,7 @@ export default function App() {
                         return (
                           <button key={m.id} disabled={lock} onClick={() => setMission(m.id)}
                             className={`relative text-left rounded-xl border-2 px-2.5 py-2 transition disabled:opacity-40 ${mission === m.id ? 'border-amber-300 bg-amber-300/10' : 'border-stone-600/60 bg-black/40 hover:border-stone-400'}`}>
-                            <div className="text-[10px] font-black tracking-widest text-stone-400">MISSÃO {String(m.n).padStart(2, '0')}{ok && <span className="text-lime-400"> ✓</span>}{lock && ' 🔒'}</div>
+                            <div className="text-[10px] font-black tracking-widest text-stone-400 flex justify-between gap-1"><span>{missionLabel(m)}{lock && ' 🔒'}</span>{m.n > 0 ? <span className="tracking-normal">{[1, 2, 3].map((k) => <span key={k} className={(stars[m.id] || 0) >= k ? 'text-amber-300' : 'text-stone-600'}>★</span>)}</span> : ok && <span className="text-lime-400">✓</span>}</div>
                             <div className="font-black text-amber-100 text-sm leading-tight">{m.icon} {m.name.replace('OPERAÇÃO ', '')}</div>
                             <div className="text-[10px] text-stone-400 mt-0.5">{m.tags}</div>
                           </button>
@@ -184,7 +195,7 @@ export default function App() {
                 <div className="flex flex-wrap gap-3">
                   {mode === 'online'
                     ? <button className={green} disabled={!assets} onClick={() => setScreen('lobby')}>{invite ? 'ENTRAR NA SALA ▶' : 'CONTINUAR ▶'}</button>
-                    : <button className={green} disabled={!assets || loadingM} onClick={startLocal}>{!assets ? 'CARREGANDO…' : loadingM ? 'BAIXANDO MISSÃO…' : 'INICIAR ▶'}</button>}
+                    : <button className={green} disabled={!assets || loadingM} onClick={() => startLocal()}>{!assets ? 'CARREGANDO…' : loadingM ? 'BAIXANDO MISSÃO…' : 'INICIAR ▶'}</button>}
                 </div>
                 {touch && two && portrait && <p className="text-xs text-amber-300">↻ Gire o aparelho na horizontal para jogarem lado a lado.</p>}
               </div>
@@ -213,6 +224,9 @@ export default function App() {
           <button onClick={() => game.current?.togglePause()} title="Pausa [P]" className="w-12 h-12 rounded-lg bg-gradient-to-b from-stone-700 to-stone-900 border-2 border-stone-400/60 text-white text-lg font-black shadow-lg">{paused ? '▶' : 'II'}</button>
         </div>
       )}
+      {inGame && tutorial && !end && !paused && (
+        <button onClick={skipTutorial} className="absolute left-3 z-20 px-3 py-2 rounded-lg bg-black/70 border-2 border-amber-300/70 text-amber-200 text-xs font-black tracking-wider shadow-lg" style={{ top: touch ? 146 : 204 }}>PULAR TREINAMENTO ⏭</button>
+      )}
       {inGame && touch && !end && !paused && <TouchControls layout={split ? 'split' : 'full'} />}
       {inGame && touch && split && portrait && !end && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/85 text-center p-6">
@@ -227,6 +241,8 @@ export default function App() {
             <div className="mb-4 text-left"><ControlsHelp mode={cfg.mode} touch={touch} /></div>
             <div className="flex flex-wrap gap-3 justify-center">
               <button className={green} onClick={() => game.current?.togglePause()}>CONTINUAR</button>
+              <button className={gray} onClick={toggleMusic}>{music ? '🎵 MÚSICA: LIGADA' : '🎵 MÚSICA: DESLIGADA'}</button>
+              {tutorial && <button className={gray} onClick={skipTutorial}>PULAR TREINAMENTO</button>}
               {cfg.mode !== 'online' && <button className={gray} onClick={restart}>REINICIAR</button>}
               <button className={gray} onClick={toMenu}>MENU</button>
             </div>
@@ -234,7 +250,7 @@ export default function App() {
         </div>
       )}
       {inGame && end && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/65 p-4">
+        <div className="absolute inset-0 z-30 overflow-y-auto touch-auto bg-black/65 p-3 md:p-4 flex"><div className="m-auto">
           {end.mode === 'versus' ? (
             <div className="text-center p-8 bg-black/90 border-2 rounded-xl min-w-[300px]" style={{ borderColor: ['#ffd84a', '#6fd3ff'][end.winner] || '#aaa' }}>
               <div className="text-xs tracking-[0.4em] text-stone-400 font-black">⚔️ VERSUS</div>
@@ -249,10 +265,17 @@ export default function App() {
               <button className={green} onClick={toMenu}>MENU</button>
             </div>
           ) : (
-            <div className={`text-center p-8 bg-black/90 border-2 rounded-xl min-w-[320px] ${end.result === 'victory' ? 'border-lime-500' : 'border-red-600'}`}>
+            <div className={`text-center ${short ? 'px-5 py-3' : 'p-8'} bg-black/90 border-2 rounded-xl min-w-[300px] ${end.result === 'victory' ? 'border-lime-500' : 'border-red-600'}`}>
               <div className="text-xs tracking-[0.4em] text-stone-400 font-black">{MODES.find((m) => m.id === end.mode)?.icon} {MODES.find((m) => m.id === end.mode)?.title}</div>
-              <h2 className={`text-4xl font-black my-3 ${end.result === 'victory' ? 'text-lime-400' : 'text-red-500'}`}>{end.result === 'victory' ? 'MISSÃO CUMPRIDA' : 'MISSÃO FALHOU'}</h2>
-              <div className="text-stone-200 text-left space-y-1 mb-6">
+              <h2 className={`${short ? 'text-2xl my-1' : 'text-4xl my-3'} font-black ${end.result === 'victory' ? 'text-lime-400' : 'text-red-500'}`}>{end.tutorial ? (end.result === 'victory' ? 'TREINAMENTO CONCLUÍDO' : 'TREINAMENTO') : end.result === 'victory' ? 'MISSÃO CUMPRIDA' : 'MISSÃO FALHOU'}</h2>
+              {end.starCrit && (
+                <div className={short ? 'mb-2 flex items-center justify-center gap-4' : 'mb-4'}>
+                  <div className={`${short ? 'text-3xl' : 'text-5xl'} tracking-widest leading-none`}>{[1, 2, 3].map((k) => <span key={k} className={end.stars >= k ? 'text-amber-300 drop-shadow-[0_0_8px_rgba(255,200,60,.7)]' : 'text-stone-700'}>★</span>)}</div>
+                  <div className={`text-xs text-left inline-block space-y-0.5 ${short ? '' : 'mt-2'}`}>{end.starCrit.map((c: any, i: number) => <div key={i} className={c.ok ? 'text-lime-300' : 'text-stone-500'}>{c.ok ? '★' : '☆'} {c.label}</div>)}</div>
+                </div>
+              )}
+              {end.tutorial && end.result === 'victory' && <p className={`text-stone-300 max-w-xs mx-auto ${short ? 'mb-2 text-sm' : 'mb-4'}`}>Você já sabe o básico. Agora é para valer!</p>}
+              <div className={`text-stone-200 text-left grid gap-x-6 ${short ? 'text-sm grid-cols-2 gap-y-0.5 mb-3' : 'grid-cols-1 gap-y-1 mb-6'}`}>
                 <div>Tanque: <b className="text-amber-200">{end.tank}</b></div>
                 <div>Pontuação: <b className="text-amber-300">{end.score}</b></div>
                 <div>Tempo: {Math.floor(end.timeSeconds / 60)}m {end.timeSeconds % 60}s</div>
@@ -260,13 +283,14 @@ export default function App() {
                 {end.rescuedOf ? <div>{end.rescuedLabel}: {end.rescued}/{end.rescuedOf}</div> : null}
               </div>
               <div className="flex flex-wrap gap-3 justify-center">
-                {end.mode !== 'online' && <button className={green} onClick={restart}>JOGAR NOVAMENTE</button>}
+                {end.tutorial && end.result === 'victory' && <button className={green} onClick={() => startLocal('resgate')}>IR PARA A MISSÃO 1 ▶</button>}
+                {end.mode !== 'online' && <button className={end.tutorial ? gray : green} onClick={restart}>{end.tutorial ? 'REPETIR TREINO' : 'JOGAR NOVAMENTE'}</button>}
                 <button className={gray} onClick={toGarage}>TROCAR TANQUE</button>
                 <button className={gray} onClick={toMenu}>MENU</button>
               </div>
             </div>
           )}
-        </div>
+        </div></div>
       )}
     </div>
   );

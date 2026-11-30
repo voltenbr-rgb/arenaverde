@@ -15,7 +15,7 @@ O projeto foi pensado para ser hospedado de forma estática no **Cloudflare Page
 | **Modos de jogo** | **Solo** (campanha) · **Cooperativo** local em tela dividida · **Versus** em tela dividida (primeiro a 5 abates) · **Online cooperativo** pelo link, conexão direta entre navegadores (WebRTC), sem servidor próprio |
 | **Controles por aparelho** | PC: teclado + mouse; 2 jogadores no mesmo teclado (WASD/1-5 e setas/6-0) com mira automática · Celular/tablet: joystick flutuante, arrastar para mirar, botões grandes, vibração · Gamepads detectados automaticamente |
 | **Otimização** | Qualidade adaptativa (resolução e partículas ajustam ao FPS do aparelho), cache de tanques, terreno em blocos, colisões por grade espacial |
-| **Garagem** | 10 tanques: Merkava Mk.4, M1A2 Abrams, Leopard 2A7, Challenger 2, Leclerc, K2 Black Panther, T-90M, T-72B3, T-14 Armata e Type 99A. Cada um com visual e atributos próprios. |
+| **Garagem** | 10 tanques com nomes inventados, inspirados em modelos reais: Merkan Mk.IV, M1 Abraxas, Leopax 2, Challon II, Leclair, K-2 Pantera, T-9X Prorva, T-7X Bravo, T-14 Armada e Tipo 9A Dragão |
 | **Renderização do tanque** | 3D procedural em camadas, com câmera rígida (proporção constante em qualquer direção). Esteiras com rodas verticais animadas. Torre independente. Cache por direção, em que o tanque inteiro custa cerca de 0,4 ms por quadro. |
 | **Armas** | Canhão com explosão em área e recarga de 2,5 s. Metralhadora com 20 s de disparo e 10 s de recarga. Fumaça [E], míssil guiado [R], mina [F], morteiro [C] e foguetes [Q] coletáveis. |
 | **Equipamento visível** | Casulo de foguetes, lançador de mísseis, lançadores de fumaça e morteiro aparecem montados na torre enquanto houver munição. |
@@ -142,7 +142,15 @@ Detalhes, domínio próprio e o workflow alternativo pelo GitHub Actions estão 
 O código pode ser usado como base para seus jogos. A arte em `src/assets/` foi gerada por IA para este projeto. Os tanques e efeitos são desenhados por código.
 
 
-## Campanha — 10 missões
+## Campanha — treinamento + 10 missões
+
+**Treinamento (missão 00):** 7 passos guiados (andar, metralhadora, canhão, pegar e disparar foguetes, equipamentos, horda final). As dicas mudam para celular, teclado/mouse ou controle. Pode ser pulado a qualquer momento ("PULAR TREINAMENTO ⏭"); ao terminar, um botão leva direto à missão 1. O tanque não é destruído no treino.
+
+**Estrelas:** ★ vencer · ★ terminar com blindagem acima de 50% · ★ critério da missão (tempo, esquadrão inteiro vivo, comboio completo ou posto de rádio inteiro). O melhor resultado fica salvo e aparece nos cartões da garagem.
+
+**Música:** gerada pelo próprio jogo (sem arquivos para baixar), mais lenta e sombria nas missões noturnas; liga/desliga no menu de pausa.
+
+**Pausa automática:** ao sair do app/aba, bloquear a tela ou receber ligação, o jogo pausa sozinho (no online só o som para).
 
 | Nº | Missão | Clima / terreno | Objetivo |
 |---|---|---|---|

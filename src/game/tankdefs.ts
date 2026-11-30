@@ -1,12 +1,13 @@
 // @ts-nocheck
+// Nomes inventados, inspirados nos tanques reais (sem usar marcas/nomes registrados).
 // Catálogo de blindados. Merkava e Abrams têm modelos artesanais em tank.ts;
 // os demais são montados pelo construtor paramétrico a partir destes dados.
 export const TANK_LIST = [
-  { id: 'merkava', name: 'MERKAVA Mk.4', origin: 'Israel', speed: 168, reverse: 76, accel: 1.75, turn: 1.0, traverse: 1.25, armor: 0.85, muzzle: 108,
+  { id: 'merkava', name: 'MERKAN Mk.IV', origin: 'Israel', speed: 168, reverse: 76, accel: 1.75, turn: 1.0, traverse: 1.25, armor: 0.85, muzzle: 108,
     desc: 'Blindagem pesada e motor dianteiro que protege a tripulação.', stats: { blindagem: 0.95, velocidade: 0.62, agilidade: 0.6, torre: 0.6 } },
-  { id: 'abrams', name: 'M1A2 ABRAMS', origin: 'EUA', speed: 205, reverse: 92, accel: 2.15, turn: 1.15, traverse: 1.6, armor: 1.05, muzzle: 118,
+  { id: 'abrams', name: 'M1 ABRAXAS', origin: 'EUA', speed: 205, reverse: 92, accel: 2.15, turn: 1.15, traverse: 1.6, armor: 1.05, muzzle: 118,
     desc: 'Turbina a gás de 1.500 hp: rápido, ágil e com torre veloz.', stats: { blindagem: 0.78, velocidade: 0.85, agilidade: 0.8, torre: 0.85 } },
-  { id: 'leopard', name: 'LEOPARD 2A7', origin: 'Alemanha', speed: 192, reverse: 90, accel: 2.0, turn: 1.08, traverse: 1.5, armor: 0.88,
+  { id: 'leopard', name: 'LEOPAX 2', origin: 'Alemanha', speed: 192, reverse: 90, accel: 2.0, turn: 1.08, traverse: 1.5, armor: 0.88,
     desc: 'Torre em cunha e canhão L55 de longo alcance. Equilíbrio exemplar.', stats: { blindagem: 0.86, velocidade: 0.78, agilidade: 0.74, torre: 0.8 },
     gen: {
       pal: { light: '#727d55', mid: '#5a6441', shade: '#3c442a', base: [100, 110, 72], dark: [82, 90, 60], camoType: 'nato', camo: ['rgba(78,60,40,.85)', 'rgba(26,28,22,.85)'], mark: '211', markCol: 'rgba(20,20,16,.7)', cross: true },
@@ -15,7 +16,7 @@ export const TANK_LIST = [
       barrel: { x0: 48, len: 72, r: 3.2, evac: [0.42, 9, 4.2], rings: [0.22, 0.7], col: [96, 106, 70] },
       ex: { cupola: [-14, -10], hatch2: [-12, 11], sights: [[12, -22, 22, -15, 6], [-2, 9, 6, 16, 8]], smoke: 'tubes', mg: true },
     } },
-  { id: 'challenger', name: 'CHALLENGER 2', origin: 'Reino Unido', speed: 158, reverse: 72, accel: 1.6, turn: 0.95, traverse: 1.2, armor: 0.74,
+  { id: 'challenger', name: 'CHALLON II', origin: 'Reino Unido', speed: 158, reverse: 72, accel: 1.6, turn: 0.95, traverse: 1.2, armor: 0.74,
     desc: 'Blindagem Dorchester: o mais resistente da garagem, porém lento.', stats: { blindagem: 1.0, velocidade: 0.55, agilidade: 0.55, torre: 0.58 },
     gen: {
       pal: { light: '#6c7552', mid: '#535b3d', shade: '#383e28', base: [96, 104, 70], dark: [78, 86, 58], camoType: 'nato', camo: ['rgba(24,26,20,.88)'], mark: '22B', markCol: 'rgba(230,230,210,.8)' },
@@ -24,7 +25,7 @@ export const TANK_LIST = [
       barrel: { x0: 42, len: 64, r: 3.4, evac: [0.52, 8, 4.3], rings: [0.25, 0.78], col: [92, 100, 68], muzzle: 'ref' },
       ex: { cupola: [-12, -11], hatch2: [-10, 11], sights: [[14, -22, 23, -15, 7], [-4, 9, 6, 17, 8]], smoke: 'block', mg: true },
     } },
-  { id: 'leclerc', name: 'LECLERC', origin: 'França', speed: 200, reverse: 92, accel: 2.2, turn: 1.12, traverse: 1.7, armor: 0.98,
+  { id: 'leclerc', name: 'LECLAIR', origin: 'França', speed: 200, reverse: 92, accel: 2.2, turn: 1.12, traverse: 1.7, armor: 0.98,
     desc: 'Carregador automático e torre compacta: o mais veloz no giro da torre.', stats: { blindagem: 0.78, velocidade: 0.82, agilidade: 0.8, torre: 0.95 },
     gen: {
       pal: { light: '#7f805b', mid: '#636641', shade: '#44472c', base: [112, 114, 78], dark: [92, 94, 64], camoType: 'nato', camo: ['rgba(96,72,46,.85)', 'rgba(30,32,24,.85)'], mark: '64', markCol: 'rgba(235,235,215,.8)' },
@@ -33,7 +34,7 @@ export const TANK_LIST = [
       barrel: { x0: 38, len: 68, r: 3.1, evac: [0.42, 8, 4.0], rings: [0.2, 0.6, 0.85], col: [104, 106, 72] },
       ex: { cupola: [-6, -11], hatch2: [-4, 11], sights: [[6, -21, 16, -14, 9], [-2, 10, 8, 17, 6]], smoke: 'block', mg: true },
     } },
-  { id: 'k2', name: 'K2 BLACK PANTHER', origin: 'Coreia do Sul', speed: 205, reverse: 95, accel: 2.15, turn: 1.2, traverse: 1.62, armor: 0.92,
+  { id: 'k2', name: 'K-2 PANTERA', origin: 'Coreia do Sul', speed: 205, reverse: 95, accel: 2.15, turn: 1.2, traverse: 1.62, armor: 0.92,
     desc: 'Suspensão hidropneumática e sistemas modernos: ágil e preciso.', stats: { blindagem: 0.84, velocidade: 0.86, agilidade: 0.88, torre: 0.86 },
     gen: {
       pal: { light: '#6d7653', mid: '#566040', shade: '#3b4229', base: [98, 108, 72], dark: [80, 88, 60], camoType: 'digital', camo: ['rgba(36,42,26,.9)', 'rgba(112,96,64,.85)', 'rgba(150,148,116,.55)'], mark: 'K2', markCol: 'rgba(235,235,215,.8)' },
@@ -42,7 +43,7 @@ export const TANK_LIST = [
       barrel: { x0: 46, len: 70, r: 3.2, evac: [0.48, 9, 4.1], rings: [0.25, 0.75], col: [94, 104, 70] },
       ex: { cupola: [-12, -11], hatch2: [-10, 11], sights: [[12, -22, 22, -14, 7], [2, 9, 10, 17, 9]], smoke: 'tubes', mg: true },
     } },
-  { id: 't90', name: 'T-90M PROryv', origin: 'Rússia', speed: 176, reverse: 70, accel: 1.8, turn: 1.02, traverse: 1.3, armor: 0.86,
+  { id: 't90', name: 'T-9X PRORVA', origin: 'Rússia', speed: 176, reverse: 70, accel: 1.8, turn: 1.02, traverse: 1.3, armor: 0.86,
     desc: 'Blindagem reativa Relikt e perfil baixo. Robusto e difícil de atingir.', stats: { blindagem: 0.9, velocidade: 0.68, agilidade: 0.66, torre: 0.66 },
     gen: {
       pal: { light: '#78794f', mid: '#5f6440', shade: '#41462c', base: [108, 112, 74], dark: [88, 92, 60], camoType: 'splinter', camo: ['rgba(142,126,86,.85)', 'rgba(30,30,24,.85)', 'rgba(62,72,44,.8)'], mark: '734', markCol: 'rgba(240,240,225,.85)' },
@@ -51,7 +52,7 @@ export const TANK_LIST = [
       barrel: { x0: 32, len: 70, r: 3.4, evac: [0.5, 9, 4.4], rings: [0.28, 0.78], col: [96, 100, 66] },
       ex: { cupola: [-8, -12], hatch2: [-6, 11], sights: [[4, -17, 13, -10, 6]], smoke: 'block', mg: true, drums: true, snorkel: true },
     } },
-  { id: 't72', name: 'T-72B3', origin: 'Rússia', speed: 165, reverse: 66, accel: 1.62, turn: 0.98, traverse: 1.18, armor: 1.04,
+  { id: 't72', name: 'T-7X BRAVO', origin: 'Rússia', speed: 165, reverse: 66, accel: 1.62, turn: 0.98, traverse: 1.18, armor: 1.04,
     desc: 'Clássico soviético com blindagem reativa Kontakt. Barato e resistente.', stats: { blindagem: 0.74, velocidade: 0.6, agilidade: 0.6, torre: 0.55 },
     gen: {
       pal: { light: '#6b7a48', mid: '#566338', shade: '#3b4527', base: [96, 110, 64], dark: [78, 90, 52], camoType: 'solid', camo: [], mark: '211', markCol: 'rgba(240,240,225,.85)' },
@@ -60,7 +61,7 @@ export const TANK_LIST = [
       barrel: { x0: 30, len: 66, r: 3.4, evac: [0.48, 9, 4.4], rings: [0.3], col: [90, 102, 60] },
       ex: { cupola: [-8, -11], hatch2: [-6, 11], sights: [[4, -15, 12, -9, 6]], smoke: 'block', mg: true, drums: true, snorkel: true },
     } },
-  { id: 'armata', name: 'T-14 ARMATA', origin: 'Rússia', speed: 196, reverse: 88, accel: 2.05, turn: 1.1, traverse: 1.62, armor: 0.82,
+  { id: 'armata', name: 'T-14 ARMADA', origin: 'Rússia', speed: 196, reverse: 88, accel: 2.05, turn: 1.1, traverse: 1.62, armor: 0.82,
     desc: 'Torre não tripulada e cápsula blindada. Tecnologia de ponta russa.', stats: { blindagem: 0.92, velocidade: 0.8, agilidade: 0.76, torre: 0.86 },
     gen: {
       pal: { light: '#82866b', mid: '#686c53', shade: '#484c39', base: [118, 122, 94], dark: [96, 100, 76], camoType: 'digital', camo: ['rgba(172,170,142,.75)', 'rgba(52,58,40,.85)', 'rgba(98,104,72,.8)'], mark: '201', markCol: 'rgba(240,240,225,.85)' },
@@ -69,7 +70,7 @@ export const TANK_LIST = [
       barrel: { x0: 42, len: 74, r: 3.4, rings: [0.2, 0.45, 0.7], col: [104, 108, 82] },
       ex: { sights: [[-6, -19, 4, -13, 8], [-6, 13, 4, 19, 8], [10, -5, 17, 5, 5]], rws: [-16, 0], smoke: 'tubes' },
     } },
-  { id: 'type99', name: 'TYPE 99A', origin: 'China', speed: 190, reverse: 86, accel: 1.95, turn: 1.05, traverse: 1.42, armor: 0.9,
+  { id: 'type99', name: 'TIPO 9A DRAGÃO', origin: 'China', speed: 190, reverse: 86, accel: 1.95, turn: 1.05, traverse: 1.42, armor: 0.9,
     desc: 'Torre em flecha com blindagem reativa e canhão de 125 mm.', stats: { blindagem: 0.86, velocidade: 0.76, agilidade: 0.72, torre: 0.76 },
     gen: {
       pal: { light: '#677a52', mid: '#4f6040', shade: '#35422b', base: [92, 108, 72], dark: [74, 88, 58], camoType: 'digital', camo: ['rgba(30,40,26,.9)', 'rgba(104,122,82,.7)', 'rgba(152,160,122,.5)'], mark: '99A', markCol: 'rgba(235,235,215,.8)' },
