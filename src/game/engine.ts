@@ -82,9 +82,11 @@ export class Game {
     this.last = performance.now();
     const loop = (now) => {
       // o 1º quadro pode vir com tempo negativo: o passo de tempo nunca é menor que zero
-      const raw = now - this.last, dt = Math.max(0, Math.min(0.05, raw / 1000)); this.last = now; this.perf(raw);
+      const raw = now - this.last, dt = Math.max(0, Math.min(0.05, raw / 1000)); this.last = now;
+      const w0 = performance.now();
       if (!this.over && (!this.paused || this.mode === 'online')) this.update(dt);
       this.render(); this.input.endFrame();
+      this.perf(raw, performance.now() - w0);
       this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
@@ -92,10 +94,15 @@ export class Game {
   destroy() { stopVoice(); Sound.setAmbience(null); Sound.rainStop(); Sound.musicStop(true); document.removeEventListener('visibilitychange', this.onVis); removeEventListener('pagehide', this.onVis); cancelAnimationFrame(this.raf); this.input.unbind(); removeEventListener('resize', this.onRs); }
 
   // Qualidade adaptativa: baixa resolução/partículas se o aparelho não sustenta ~45 fps.
-  perf(ms) {
+  // Mede o TRABALHO de cada quadro (atualizar + desenhar), não o intervalo entre quadros — assim
+  // funciona igual em telas de 60, 120 ou 144 Hz. Se precisar baixar a qualidade, baixa e não sobe
+  // mais nesta partida (antes ela subia e descia sem parar, e cada troca causava um engasgo).
+  perf(ms, work = ms) {
     if (ms > 250 || this.paused) return;
-    this.frameEMA += (ms - this.frameEMA) * 0.05; this.perfT += ms / 1000;
-    if (this.perfT > 2.5) { this.perfT = 0; if (this.frameEMA > 23 && this.q > 0) { this.q--; this.resize(); } else if (this.frameEMA < 14 && this.q < this.qMax) { this.q++; this.resize(); } }
+    this.frameEMA += (ms - this.frameEMA) * 0.05; this.workEMA = (this.workEMA ?? work) + (work - (this.workEMA ?? work)) * 0.05; this.perfT += ms / 1000;
+    if (this.perfT < 3) return; this.perfT = 0;
+    if ((this.workEMA > 13 || this.frameEMA > 28) && this.q > 0) { this.q--; this.noUp = true; this.resize(); }
+    else if (!this.noUp && this.workEMA < 5 && this.frameEMA < 20 && this.q < this.qMax) { this.q++; this.resize(); }
   }
   resize() {
     this.dpr = Math.min(QUALITY.dpr[this.q], devicePixelRatio || 1); this.partCap = QUALITY.parts[this.q]; this._vig = null;

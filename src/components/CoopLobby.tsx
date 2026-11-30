@@ -14,20 +14,20 @@ const IDS = Object.keys(TANKS);
 const devName = (d?: Device | null) => (!d ? '' : d.type === 'kbm' ? '⌨️ Teclado e mouse' : `🎮 Controle ${d.index + 1}`);
 const sameDev = (a?: Device | null, b?: Device | null) => !!a && !!b && a.type === b.type && (a.type === 'kbm' || (a as any).index === (b as any).index);
 
-export default function CoopLobby({ kinds, setKind, setActive, mission, setMission, onStart }: {
+export default function CoopLobby({ kinds, setKind, setActive, mission, setMission, onStart, versus = false }: {
   kinds: string[]; setKind: (i: number, id: string) => void; setActive: (i: number) => void;
-  mission: string; setMission: (id: string) => void; onStart: (devices: Device[]) => void;
+  mission: string; setMission: (id: string) => void; onStart: (devices: Device[]) => void; versus?: boolean;
 }) {
   // passos: 0 J1 entra · 1 J1 tanque · 2 J2 entra · 3 J2 tanque · 4 pronto
   const [step, setStep] = useState(0);
   const [dev, setDev] = useState<(Device | null)[]>([null, null]);
   const [pads, setPads] = useState<string[]>([]);
-  const S = useRef<any>({}); S.current = { step, dev, kinds, mission, setKind, setMission, onStart }; // sempre a versão mais nova
+  const S = useRef<any>({}); S.current = { step, dev, kinds, mission, setKind, setMission, onStart, versus }; // sempre a versão mais nova
   useEffect(() => { setActive(step >= 2 ? 1 : 0); }, [step]);
 
   // ações comuns a teclado e controle
   const act = (d: Device, a: 'ok' | 'back' | 'left' | 'right' | 'start') => {
-    const { step, dev, kinds, mission, setKind, setMission, onStart } = S.current, who = step <= 1 ? 0 : 1;
+    const { step, dev, kinds, mission, setKind, setMission, onStart, versus } = S.current, who = step <= 1 ? 0 : 1;
     if (a === 'back') { if (step > 0) { if (step === 2) setDev([dev[0], null]); if (step === 1) setDev([null, null]); setStep(step - 1); } return; }
     if (step === 0 && a === 'ok') { setDev([d, null]); setStep(1); return; }
     if (step === 2 && a === 'ok') { if (sameDev(d, dev[0])) return; setDev([dev[0], d]); setStep(3); return; }
@@ -38,7 +38,7 @@ export default function CoopLobby({ kinds, setKind, setActive, mission, setMissi
     }
     if (step === 4 && (sameDev(d, dev[0]) || sameDev(d, dev[1]))) {
       if (a === 'ok' || a === 'start') onStart(dev as Device[]);
-      if (a === 'left' || a === 'right') { const L = MISSION_LIST, i = L.findIndex((m) => m.id === mission); setMission(L[(i + (a === 'right' ? 1 : -1) + L.length) % L.length].id); }
+      if (!versus && (a === 'left' || a === 'right')) { const L = MISSION_LIST, i = L.findIndex((m) => m.id === mission); setMission(L[(i + (a === 'right' ? 1 : -1) + L.length) % L.length].id); }
     }
   };
 
@@ -96,8 +96,8 @@ export default function CoopLobby({ kinds, setKind, setActive, mission, setMissi
       <div className="grid sm:grid-cols-2 gap-2">{card(0)}{card(1)}</div>
       {step === 4 ? (
         <div className="rounded-xl border-2 border-lime-400/70 bg-lime-950/40 p-3">
-          <div className="text-sm text-lime-200 font-black">PRONTOS! {MISSION_LIST.find((m) => m.id === mission)?.icon} {missionLabel(MISSION_LIST.find((m) => m.id === mission))} · {MISSION_LIST.find((m) => m.id === mission)?.name}</div>
-          <div className="text-xs text-stone-300 mt-1">{'◀ ▶'} troca a missão · <b>✕</b> / <b>ENTER</b> / <b>OPTIONS</b> começa</div>
+          <div className="text-sm text-lime-200 font-black">{versus ? 'PRONTOS PARA O DUELO! Primeiro a 5 abates vence.' : <>PRONTOS! {MISSION_LIST.find((m) => m.id === mission)?.icon} {missionLabel(MISSION_LIST.find((m) => m.id === mission))} · {MISSION_LIST.find((m) => m.id === mission)?.name}</>}</div>
+          <div className="text-xs text-stone-300 mt-1">{versus ? '' : '◀ ▶ troca a missão · '}<b>✕</b> / <b>ENTER</b> / <b>OPTIONS</b> começa</div>
           <button onClick={() => onStart(dev as Device[])} className="mt-2 px-6 py-3 rounded-lg font-black tracking-widest border-2 text-white bg-gradient-to-b from-lime-600 to-lime-800 border-lime-300/50">INICIAR ▶</button>
         </div>
       ) : (

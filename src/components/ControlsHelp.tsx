@@ -34,10 +34,10 @@ export default function ControlsHelp({ mode, touch }: { mode: string; touch: boo
       <Row a={<K>L1</K>} b="morteiro" /><Row a={<K>OPTIONS</K>} b="pausa" />
     </div>
   );
-  if (mode === 'coop') {
+  if (mode === 'coop' || mode === 'versus') {
     return (
       <div className="text-xs text-stone-300 bg-black/55 border border-lime-800/60 rounded-lg p-3">
-        <div className="text-[10px] tracking-[0.3em] text-lime-400 font-black mb-2">🤝 COOPERATIVO · MESMA TELA</div>
+        <div className="text-[10px] tracking-[0.3em] text-lime-400 font-black mb-2">{mode === 'coop' ? '🤝 COOPERATIVO · MESMA TELA' : '⚔️ VERSUS · TELA DIVIDIDA'}</div>
         <div className="grid sm:grid-cols-2 gap-3">
           <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 content-start">
             <div className="col-span-2 font-black text-[11px] text-amber-200">⌨️ TECLADO E MOUSE</div>
@@ -47,7 +47,7 @@ export default function ControlsHelp({ mode, touch }: { mode: string; touch: boo
           </div>
           {pad}
         </div>
-        <p className="mt-2 text-stone-400">Cada jogador usa o aparelho com que entrou. Fiquem perto: a câmera mostra os dois.</p>
+        <p className="mt-2 text-stone-400">Cada jogador usa o aparelho com que entrou.{mode === 'coop' ? ' Fiquem perto: a câmera mostra os dois.' : ' Cada um tem a sua metade da tela.'}</p>
       </div>
     );
   }

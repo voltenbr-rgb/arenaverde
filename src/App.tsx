@@ -107,7 +107,7 @@ export default function App() {
     Sound.init(); if (touch && CAN_FS && !isFullscreen()) enterFullscreen(); // no celular, a partida já abre em tela cheia
     const mid = typeof id === 'string' ? id : mission; if (typeof id === 'string') setMission(id);
     let md; try { md = await fetchMission(mode === 'versus' ? 'resgate' : mid); } catch { alert('Não foi possível baixar a missão. Verifique a internet e tente de novo.'); return; }
-    setEnd(null); setPaused(false); setCfg({ mode, kinds: mode === 'solo' ? [kinds[0]] : kinds, role: 'local', mission: mid, missionData: md, devices: mode === 'coop' ? devices || cfg?.devices : undefined }); setGameKey((k) => k + 1); setScreen('game');
+    setEnd(null); setPaused(false); setCfg({ mode, kinds: mode === 'solo' ? [kinds[0]] : kinds, role: 'local', mission: mid, missionData: md, devices: mode === 'coop' || mode === 'versus' ? devices || cfg?.devices : undefined }); setGameKey((k) => k + 1); setScreen('game');
   };
   const startOnline = async (s: OnlineStart) => {
     Sound.init(); if (touch && CAN_FS && !isFullscreen()) enterFullscreen();
@@ -197,7 +197,7 @@ export default function App() {
                   </p>
                 </div>
                 {/* Cooperativo no PC: cada jogador entra com o seu aparelho (teclado ou controle) */}
-                {mode === 'coop' && !touch && <CoopLobby kinds={kinds} setKind={setKind} setActive={setActive} mission={mission} setMission={setMission} onStart={(d) => startLocal(undefined, d)} />}
+                {(mode === 'coop' || mode === 'versus') && !touch && <CoopLobby kinds={kinds} setKind={setKind} setActive={setActive} mission={mission} setMission={setMission} onStart={(d) => startLocal(undefined, d)} versus={mode === 'versus'} />}
                 {/* Escolha da missão (no online, quem cria a sala escolhe; quem entra pelo convite recebe a do anfitrião) */}
                 {mode !== 'versus' && !invite && (
                   <div>
@@ -217,8 +217,8 @@ export default function App() {
                     </div>
                   </div>
                 )}
-                {!(mode === 'coop' && !touch) && <ControlsHelp mode={mode} touch={touch} />}
-                <div className={`flex flex-wrap gap-3 ${mode === 'coop' && !touch ? 'hidden' : ''}`}>
+                {!((mode === 'coop' || mode === 'versus') && !touch) && <ControlsHelp mode={mode} touch={touch} />}
+                <div className={`flex flex-wrap gap-3 ${(mode === 'coop' || mode === 'versus') && !touch ? 'hidden' : ''}`}>
                   {mode === 'online'
                     ? <button className={green} disabled={!assets} onClick={() => setScreen('lobby')}>{invite ? 'ENTRAR NA SALA ▶' : 'CONTINUAR ▶'}</button>
                     : <button className={green} disabled={!assets || loadingM} onClick={() => startLocal()}>{!assets ? 'CARREGANDO…' : loadingM ? 'BAIXANDO MISSÃO…' : 'INICIAR ▶'}</button>}
