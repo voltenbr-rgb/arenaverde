@@ -27,7 +27,7 @@ const TAC_DEF = () => ({ KeyQ: { name: 'FOGUETES', n: 0, cd: 0, max: 2.5 }, KeyE
 export const PCOL = ['#ffd84a', '#6fd3ff'];
 export const VERSUS_FRAGS = 5;
 const ZTYPES = ['walker', 'runner', 'brute', 'spitter'], ZSTAT = { walker: [40, 39, 14], runner: [25, 84, 12], brute: [180, 29, 22], spitter: [35, 36, 13] };
-const QUALITY = { dpr: [0.85, 1.15, 1.5], parts: [300, 550, 900] };
+const QUALITY = { dpr: [0.85, 1.0, 1.25], parts: [240, 420, 650] };
 const newTank = (x, y, a) => ({ x, y, a, ta: a, v: 0, turnVel: 0, turretVel: 0, hp: 100, shield: 100, recoil: 0, cannonCd: 0, mgFire: 20, mgCooling: 0, mgT: 0, tread: 0, tp: 0, hit: 0, eq: 14, pod: false });
 
 export class Game {
@@ -58,7 +58,7 @@ export class Game {
       this.locals = [0, 1];
     }
     this.remoteCmd = null; this.remoteTac = []; this.tacQ = []; this.sendT = 0; this.evOut = []; this.snapN = 0;
-    this.qMax = this.touch ? 1 : 2; this.q = (this.touch || this.locals.length > 1) ? 1 : 2; this.frameEMA = 16; this.perfT = 0;
+    this.qMax = this.touch ? 1 : 2; this.q = 1; this.frameEMA = 16; this.perfT = 0;
     this.paused = false; this.over = false; this.raf = 0;
     this.onRs = () => this.resize(); addEventListener('resize', this.onRs);
     this.resize(); this.reset();
@@ -118,8 +118,8 @@ export class Game {
     this.ground.setup(this.nests, this.extract); this._fr = 0;
     // ---- cenário (determinístico pela semente)
     const blocked = (x, y, m = 0) => this.nests.some((n) => dist(n, { x, y }) < 180 + m) || dist(this.extract, { x, y }) < 240 || starts.some(([sx, sy]) => dist({ x: sx, y: sy }, { x, y }) < 160) || dist({ x: 1250, y: 1150 }, { x, y }) < 150;
-    for (let i = 0; i < 520 && this.props.length < 330; i++) { const x = rnd(0, W), y = rnd(0, W); if (roadDist(x, y) < 125 || blocked(x, y)) continue; this.props.push({ type: 'tree', v: (RNG() * 4) | 0, x, y, r: 22, s: rnd(0.75, 1.2), state: 'standing', fallT: 0, fallWorldAngle: 0, thp: 0 }); }
-    for (let i = 0; i < 1900; i++) { const x = rnd(-950, W + 950), y = rnd(-950, W + 950); if (x > -40 && x < W + 40 && y > -40 && y < W + 40) continue; this.decor.push({ v: (RNG() * 4) | 0, x, y, s: rnd(0.8, 1.3) }); }
+    for (let i = 0; i < 390 && this.props.length < 230; i++) { const x = rnd(0, W), y = rnd(0, W); if (roadDist(x, y) < 125 || blocked(x, y)) continue; this.props.push({ type: 'tree', v: (RNG() * 4) | 0, x, y, r: 22, s: rnd(0.75, 1.2), state: 'standing', fallT: 0, fallWorldAngle: 0, thp: 0 }); }
+    for (let i = 0; i < 850; i++) { const x = rnd(-950, W + 950), y = rnd(-950, W + 950); if (x > -40 && x < W + 40 && y > -40 && y < W + 40) continue; this.decor.push({ v: (RNG() * 4) | 0, x, y, s: rnd(0.8, 1.3) }); }
     const DEF = { sand: { i: 0, r: 30, hp: 45, crush: true }, barrel: { i: 1, r: 16, hp: 30, crush: true }, crate: { i: 2, r: 26, hp: 40, crush: true }, barrier: { i: 3, r: 28, hp: 170 }, hog: { i: 4, r: 24, hp: 130 } };
     const addProp = (type, x, y) => { if (x < 60 || y < 60 || x > W - 60 || y > W - 60) return; this.props.push({ type, ...DEF[type], x, y, s: 1, flip: RNG() < 0.5 }); };
     for (let i = 0; i < 46; i++) { const rp = ROAD[(RNG() * ROAD.length) | 0]; const side = RNG() < 0.5 ? -1 : 1, off = side * rnd(140, 240), a = rnd(0, 6.28); const x = rp.x + off * 0.7, y = rp.y - off * 0.7; if (blocked(x, y, -60)) continue; const types = ['sand', 'sand', 'barrel', 'barrel', 'crate', 'barrier', 'hog']; const n = 1 + ((RNG() * 3) | 0); for (let k = 0; k < n; k++) addProp(types[(RNG() * types.length) | 0], x + Math.cos(a + k * 2) * rnd(20, 60), y + Math.sin(a + k * 2) * rnd(20, 60)); }
@@ -131,7 +131,7 @@ export class Game {
     this.props.forEach((p, id) => { p.id = id; }); this.propList = this.props.slice();
     this.treeGrid = new Map();
     for (const p of this.props) if (p.type === 'tree') { p.thp = 80 + 40 * p.s; const k = Math.floor(p.x / 200) * 1000 + Math.floor(p.y / 200); if (!this.treeGrid.has(k)) this.treeGrid.set(k, []); this.treeGrid.get(k).push(p); }
-    for (let i = 0; i < 110; i++) this.rocks.push({ x: rnd(0, W), y: rnd(0, W), s: rnd(0.5, 1.5), v: (RNG() * 3) | 0 });
+    for (let i = 0; i < 75; i++) this.rocks.push({ x: rnd(0, W), y: rnd(0, W), s: rnd(0.5, 1.5), v: (RNG() * 3) | 0 });
     RNG = Math.random; // jogabilidade volta a usar aleatório comum
     this.waveT = this.versus ? 20 : 9; this.wave = 0; this.progress = 0; this.fragGoal = VERSUS_FRAGS;
     this.phase = this.versus ? `VERSUS · primeiro a ${VERSUS_FRAGS} abates` : 'Destrua os ninhos';
