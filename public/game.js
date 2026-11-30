@@ -3999,6 +3999,7 @@
       boss: true,
       intro: "Avance pelo corredor da cidade em direção à esquerda. Abra caminho entre os prédios e elimine a ameaça!",
     },
+    { n:"Operação Asa de Ferro",region:"noite",L:128,W:18,direction:"right",theme:"noite",nests:8,zs:["normal","runner","armored","spitter"],trees:.12,boss:true,apache:true,intro:"Pilote o Apache AH-64, destrua os ninhos e alcance a extração!" },
   ];
   const THEMES = {
     grama: {
@@ -4302,6 +4303,8 @@
     $("banner").classList.remove("show");
     goFullscreen();
     if (camp.m >= MISSIONS.length) camp.m = 0;
+    const apacheMission=!!MISSIONS[camp.m].apache;
+    if(apacheMission&&tankNet.online){banner("OPERAÇÃO AÉREA DISPONÍVEL NO MODO SOLO",2);tankNet.online=false;}
     lv = Object.assign({}, camp.lv);
     money = camp.money;
     score = camp.score;
@@ -4326,10 +4329,10 @@
       over: false,
       rec: 0,
       phase: 0,
-      fl: 0,
+      fl: 0, apache:apacheMission, altitude:apacheMission?34:0, bank:0, rotor:0, rocketCd:0,
     };
     mobileLastHullAngle = T.ang;
-    T2 = tankPlayers === 2 ? { x: T.x, y: T.y + 58, ang: T.ang, tur: T.ang, vel: 0, hp: Math.round(CHASSIS[tcfg2.chassis].hp * (1 + 0.2 * (lv.armor || 0))), cd: 0.8, mgCd: 0, mgTimeLeft: st.mgDuration, mgRest: 0, phase: 0, fl: 0 } : null;
+    T2 = !apacheMission && tankPlayers === 2 ? { x: T.x, y: T.y + 58, ang: T.ang, tur: T.ang, vel: 0, hp: Math.round(CHASSIS[tcfg2.chassis].hp * (1 + 0.2 * (lv.armor || 0))), cd: 0.8, mgCd: 0, mgTimeLeft: st.mgDuration, mgRest: 0, phase: 0, fl: 0 } : null;
     tz = [];
     tp = [];
     zp = [];
@@ -4467,7 +4470,7 @@
   function showMissionSelect() {
     state = "tmissions";
     const cards = MISSIONS.map((m, i) => {
-      const route = m.direction === "up" ? "COMEÇA EMBAIXO · SEGUE PARA CIMA" : m.direction === "left" ? "SEGUE PARA A ESQUERDA" : "ROTA HORIZONTAL";
+      const route = m.apache ? "HELICÓPTERO APACHE · VOO LIVRE" : m.direction === "up" ? "COMEÇA EMBAIXO · SEGUE PARA CIMA" : m.direction === "left" ? "SEGUE PARA A ESQUERDA" : "ROTA HORIZONTAL";
       const selected = camp.m === i;
       return '<button class="' + (selected ? "big" : "alt") + '" data-a="tmission" data-m="' + i + '" style="width:100%;min-height:76px;text-align:left;margin:0 0 8px;padding:12px 16px"><b>FASE ' + (i + 1) + ' · ' + m.n.toUpperCase() + '</b><small style="display:block;margin-top:5px;opacity:.8">' + route + ' · ' + m.L + ' × ' + (m.W || W_CELLS) + ' · ' + m.intro + '</small></button>';
     }).join("");
@@ -5455,6 +5458,26 @@
       fwd = Math.abs(pad.ly) > .2 ? -pad.ly : 0;
       rot = Math.abs(pad.lx) > .2 ? pad.lx : 0;
     }
+    if(T.apache){
+      let ix=(tkeys.has("d")?1:0)-(tkeys.has("a")?1:0),iy=(tkeys.has("s")?1:0)-(tkeys.has("w")?1:0);
+      if(mobileTouch&&Math.hypot(tin.joyX,tin.joyY)>.08){ix=tin.joyX;iy=tin.joyY;}else if(pad.lx||pad.ly){ix=pad.lx;iy=pad.ly;}
+      const mag=Math.min(1,Math.hypot(ix,iy)),hd=mag>.05?Math.atan2(iy,ix):T.ang;
+      T.ang=turnTo(T.ang,hd,3.1*dt);T.vel+=(mag*st.speed*1.65-T.vel)*Math.min(1,dt*2.6);
+      T.x=Math.max(24,Math.min(LV.L-24,T.x+Math.cos(T.ang)*T.vel*dt));T.y=Math.max(24,Math.min(LV.W-24,T.y+Math.sin(T.ang)*T.vel*dt));
+      T.bank+=(Math.max(-.4,Math.min(.4,-ix*.34))-T.bank)*Math.min(1,dt*4);T.rotor=(T.rotor||0)+dt*(T.vel>12?34:22);T.altitude=34+Math.sin(performance.now()/430)*1.8+mag*2.5;T.tur=T.ang;
+      if(engine){engine.g.gain.setTargetAtTime(sound?0.018:0,AC.currentTime,.12);engine.o.frequency.setTargetAtTime(78,AC.currentTime,.15);engine.trackGain?.gain.setTargetAtTime(0,AC.currentTime,.1);}
+      T.mgCd-=dt;T.rocketCd=Math.max(0,(T.rocketCd||0)-dt);T.fl=Math.max(0,T.fl-dt);
+      if((tin.cannon||pad.cannon||tkeys.has(" "))&&T.mgCd<=0){const a=T.ang;tp.push({k:"mg",x:T.x+Math.cos(a)*25,y:T.y+Math.sin(a)*25,h:T.altitude,vx:Math.cos(a)*620,vy:Math.sin(a)*620,life:1.15,dmg:34,owner:1});T.mgCd=.075;sfx("shot");}
+      if((tin.mg||pad.mg||tkeys.has("shift"))&&T.rocketCd<=0){const a=T.ang+rnd(-.055,.055);tp.push({k:"hmsl",x:T.x+Math.cos(a)*27,y:T.y+Math.sin(a)*27,h:T.altitude,vx:Math.cos(a)*390,vy:Math.sin(a)*390,life:1.5,dmg:115,splash:72,ang:a});T.rocketCd=.32;sfx("missile");}
+      for(const s of LV.sleepers)if(!s.woke&&Math.hypot(s.x-T.x,s.y-T.y)<300){s.woke=true;tSpawn(s.type,s.x,s.y);}
+      for(const o of LV.objs){if(!o.nest||o.dead)continue;o.fl=Math.max(0,o.fl-dt);if(Math.hypot(o.x-T.x,o.y-T.y)>460)continue;o.spawnT-=dt;if(o.spawnT<=0&&tz.filter(z=>!z.dead).length<18){o.spawnT=3.3*rnd(.7,1.25);const a=rnd(0,6.28);tSpawn(LV.M.zs[(Math.random()*LV.M.zs.length)|0],o.x+Math.cos(a)*(o.r+8),o.y+Math.sin(a)*(o.r+8));}}
+      for(const z of tz){if(z.dead)continue;z.t+=dt;z.fl=Math.max(0,z.fl-dt);z.bite=false;const dx=T.x-z.x,dy=T.y-z.y,d=Math.hypot(dx,dy)||1;if(d<620){z.x+=dx/d*z.d.sp*1.1*dt;z.y+=dy/d*z.d.sp*1.1*dt;}}
+      for(const p of tp){if(p.k!=="mg"&&p.k!=="hmsl")continue;p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;const hit=tz.find(z=>!z.dead&&Math.hypot(z.x-p.x,z.y-p.y)<z.r+5),obj=LV.objs.find(o=>!o.dead&&Math.hypot(o.x-p.x,o.y-p.y)<o.r+4);if(hit||obj||p.life<=0){p.dead=true;if(p.k==="hmsl")boomAt(p.x,p.y,p.dmg,p.splash,2.4);else if(hit)tHurt(hit,p.dmg);else if(obj)hitObj(obj,p.dmg);}}
+      tp=tp.filter(p=>!p.dead);for(const p of zp){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(Math.hypot(p.x-T.x,p.y-T.y)<16){p.dead=true;T.hp-=p.dmg||8;}}zp=zp.filter(p=>!p.dead);
+      LV.done=!LV.objs.some(o=>o.nest&&!o.dead)&&!tz.some(z=>z.d.big&&!z.dead);
+      if(T.hp<=0){T.hp=0;tEnd(false);}if(LV.done&&Math.hypot(T.x-LV.ex.x,T.y-LV.ex.y)<54)tEnd(true);
+      const [cx,cy]=wiso(T.x,T.y);cam.x+=(cx-VIEW.w*.48-cam.x)*Math.min(1,dt*4);cam.y+=(cy-VIEW.h*.52-cam.y)*Math.min(1,dt*4);return;
+    }
     const manualMobileStick = mobileTouch && Math.hypot(tin.joyX,tin.joyY) > 0.08;
     if (tin.autoDrive) {
       const reversing = tkeys.has("s") || tin.moveDown || (Math.abs(pad.ly)>.2 && pad.ly>0);
@@ -6146,6 +6169,19 @@
 
   /* ---------- desenho do modo tanque ---------- */
   const terrainTiles = new WeakMap();
+  function drawApache(c,M,hk,t,fl=0){
+    c.save();c.setTransform(M[0],M[1],M[2],M[3],M[4],M[5]);c.translate(t.x,t.y);c.rotate(t.ang);c.transform(1,0,t.bank||0,1,0,0);
+    c.fillStyle="rgba(0,0,0,.28)";c.beginPath();c.ellipse(-2,10,32,12,0,0,7);c.fill();
+    c.fillStyle="#303b2c";c.strokeStyle="#11190f";c.lineWidth=2;c.beginPath();c.moveTo(-20,-5);c.lineTo(-61,-2);c.lineTo(-70,-5);c.lineTo(-70,5);c.lineTo(-58,3);c.lineTo(-20,5);c.closePath();c.fill();c.stroke();
+    c.fillStyle="#46563a";c.beginPath();c.moveTo(-8,-9);c.lineTo(5,-25);c.lineTo(12,-24);c.lineTo(9,-7);c.lineTo(9,7);c.lineTo(12,24);c.lineTo(5,25);c.lineTo(-8,9);c.closePath();c.fill();c.stroke();
+    for(const s of [-1,1]){c.fillStyle="#20291e";c.fillRect(-1,s*20-3,18,6);c.fillStyle="#9ca58a";for(let k=0;k<4;k++){c.beginPath();c.arc(2+k*3,s*22,1.4,0,7);c.fill();}}
+    c.fillStyle=fl>0?"#dce4d3":"#596b47";c.strokeStyle="#11190f";c.lineWidth=2.4;c.beginPath();c.moveTo(29,0);c.quadraticCurveTo(19,-12,4,-13);c.lineTo(-20,-10);c.quadraticCurveTo(-31,-5,-29,0);c.quadraticCurveTo(-31,7,-18,10);c.lineTo(5,13);c.quadraticCurveTo(20,11,29,0);c.closePath();c.fill();c.stroke();
+    c.fillStyle="#273e43";c.strokeStyle="#a6b49a";c.lineWidth=1.2;c.beginPath();c.moveTo(25,-1);c.lineTo(14,-8);c.lineTo(3,-8);c.lineTo(1,0);c.lineTo(14,3);c.closePath();c.fill();c.stroke();
+    c.fillStyle="#222b20";c.beginPath();c.ellipse(30,0,5,5,0,0,7);c.fill();c.strokeStyle="#171d16";c.lineWidth=3;c.beginPath();c.moveTo(17,7);c.lineTo(35,11);c.stroke();
+    c.strokeStyle="#171d16";c.lineWidth=2;c.beginPath();c.moveTo(-13,-10);c.lineTo(-11,-17);c.moveTo(13,-10);c.lineTo(15,-17);c.moveTo(-13,10);c.lineTo(-11,17);c.moveTo(13,10);c.lineTo(15,17);c.stroke();
+    c.fillStyle="#1c241a";c.fillRect(-3,-3,6,6);c.save();c.translate(-2,0);c.rotate(t.rotor||0);c.fillStyle="rgba(18,24,17,.92)";c.fillRect(-2,-44,4,88);c.fillStyle="#9aa18a";c.fillRect(-.7,-43,1.4,86);c.restore();
+    c.save();c.translate(-62,0);c.rotate(-(t.rotor||0)*1.8);c.fillStyle="#1b2419";c.fillRect(-1,-13,2,26);c.fillRect(-13,-1,26,2);c.restore();c.restore();
+  }
   function tRender() {
     const VWt = VIEW.w,
       VHt = VIEW.h,
@@ -6403,7 +6439,7 @@
       );
     T.pod = acc.missile.own;
     if (T2) T2.pod = acc.missile.own;
-    push(T.x, T.y, () => { drawTank(ctx, M, FS * K, T, tcfg, T.fl); });
+    push(T.x, T.y, () => { if(T.apache)drawApache(ctx,M,FS*K,T,T.fl);else drawTank(ctx,M,FS*K,T,tcfg,T.fl); });
     if (T2 && T2.hp > 0) push(T2.x, T2.y, () => drawTank(ctx, M, FS * K, T2, tcfg2, T2.fl));
     for (const m of tmines) push(m.x, m.y, () => drawMine(M, m), -2);
     list.sort((a, b) => a.d - b.d);
@@ -6477,7 +6513,7 @@
     ctx.fillStyle = LV.done ? "#8be04f" : "#e6eed2";
     ctx.font = "10px 'Press Start 2P',monospace";
     ctx.fillText(
-      LV.done ? "VÁ PARA A EXTRAÇÃO!" : `NINHOS: ${LV.M.nests - nests}/${LV.M.nests}${LV.M.boss ? " · CHEFÃO" : ""}`,
+      LV.done ? "VÁ PARA A EXTRAÇÃO!" : `${T.apache?"ALVOS":"NINHOS"}: ${LV.M.nests - nests}/${LV.M.nests}${LV.M.boss ? " · CHEFÃO" : ""}`,
       22,
       50,
     );
@@ -6496,6 +6532,7 @@
     }
     ctx.fillStyle = "#f2c230";
     ctx.fillText(`${money}  ★${score}`, 22, 102);
+    if(T.apache){ctx.font="bold 10px Arial";ctx.fillStyle="#dce8bd";ctx.fillText("APACHE AH-64 · ALTITUDE "+Math.round(T.altitude)+" m",22,120);ctx.fillText("ESPAÇO: 30 MM   SHIFT: FOGUETES",22,135);}
     // acessórios: o selecionado (L1/E) em destaque, e a fumaça (L2/Q)
     ctx.font = "9px 'Press Start 2P',monospace";
     let ax0 = 22;
@@ -6546,6 +6583,7 @@
     const localSpec = tankNet.online && tankNet.role === "guest" ? specSel2 : specSel;
     const sl = mobileTouch ? `🚀 ${ACC[localSpec].n.toUpperCase()} x${acc[localSpec].ammo}` : `${ACC[localSpec].n.toUpperCase()} · E / L1 · ${acc[localSpec].own ? "x" + acc[localSpec].ammo : "NÃO COLETADO"}`,
       fl = mobileTouch ? `☁ FUMAÇA x${acc.smoke.ammo}` : `FUMAÇA · Q / L2 ${acc.smoke.own ? "x" + acc.smoke.ammo : ""}`;
+    if(T.apache){const a=$("tbCannon")?.querySelector("small"),b=$("tbMG")?.querySelector("small");if(a)a.textContent="CANHÃO 30 MM";if(b)b.textContent="FOGUETES";["tbSpec","tbSmoke","tbMine","tbSoldiers","tbSwap","tbAutoDrive"].forEach(id=>{if($(id))$(id).hidden=true;});return;}else{["tbSpec","tbSmoke","tbMine","tbSoldiers","tbSwap","tbAutoDrive"].forEach(id=>{if($(id))$(id).hidden=false;});}
     if ($("tbSpec").textContent !== sl) $("tbSpec").textContent = sl;
     if ($("tbSmoke").textContent !== fl) $("tbSmoke").textContent = fl;
     const soldierButton = $("tbSoldiers");
