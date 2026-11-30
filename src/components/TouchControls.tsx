@@ -51,7 +51,7 @@ function Stick({ player, kind, zone, home, color, hint }: StickProps) {
   );
 }
 
-type HudItem = { x: number; y: number; opacity: number };
+type HudItem = { x?: number; y?: number; opacity: number };
 type HudConfig = Record<string, HudItem>;
 const HUD_KEY = 'arenaverde-hud-v1';
 function loadHud(): HudConfig { try { return JSON.parse(localStorage.getItem(HUD_KEY) || '{}'); } catch { return {}; } }
@@ -68,7 +68,7 @@ function Btn({ id, label, icon, size, style, color, onDown, onUp, editing, item,
     return () => { b.removeEventListener('pointerdown', d); b.removeEventListener('pointerup', u); b.removeEventListener('pointercancel', u); b.removeEventListener('lostpointercapture', u as any); onUp?.(); };
   }, [onDown, onUp, editing]);
   const active = preview || item;
-  const positionStyle: React.CSSProperties = active ? { left: `${active.x}%`, top: `${active.y}%`, right: 'auto', bottom: 'auto' } : style;
+  const positionStyle: React.CSSProperties = active && active.x !== undefined && active.y !== undefined ? { left: `${active.x}%`, top: `${active.y}%`, right: 'auto', bottom: 'auto' } : style;
   const pointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (!editing) return;
     e.preventDefault(); e.stopPropagation(); drag.current = e.pointerId;
@@ -90,7 +90,7 @@ function Btn({ id, label, icon, size, style, color, onDown, onUp, editing, item,
   };
   return (
     <button ref={ref} type="button" onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp}
-      className={`absolute rounded-full touch-none select-none flex flex-col items-center justify-center font-black text-white transition-transform duration-75 ${editing ? 'ring-4 ring-lime-300 cursor-move' : ''}`}
+      className={`pointer-events-auto absolute rounded-full touch-none select-none flex flex-col items-center justify-center font-black text-white transition-transform duration-75 ${editing ? 'ring-4 ring-lime-300 cursor-move' : ''}`}
       style={{ width: size, height: size, ...positionStyle, opacity: active?.opacity ?? 0.9, touchAction: 'none', background: `radial-gradient(circle at 35% 30%, ${color}ee, ${color}88 60%, #000a)`, border: '3px solid rgba(255,255,255,.55)', boxShadow: '0 4px 14px rgba(0,0,0,.55)', textShadow: '0 1px 2px #000' }}>
       <span style={{ fontSize: size * 0.34, lineHeight: 1 }}>{icon}</span>
       <span style={{ fontSize: Math.max(8, size * 0.13), letterSpacing: '.05em', marginTop: 2 }}>{label}</span>
@@ -107,7 +107,7 @@ export default function TouchControls({ layout }: { layout: 'full' | 'split' }) 
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState('cannon');
   const saveItem = (id: string, item: HudItem) => setHud((old) => { const next = { ...old, [id]: item }; try { localStorage.setItem(HUD_KEY, JSON.stringify(next)); } catch { /* */ } return next; });
-  const setOpacity = (value: number) => saveItem(selected, { ...(hud[selected] || { x: 50, y: 50 }), opacity: value });
+  const setOpacity = (value: number) => saveItem(selected, { ...(hud[selected] || {}), opacity: value });
   const actionButtons = layout === 'full'
     ? [
       { id: 'cannon', label: 'CANHÃO', icon: '💥', size: 96, color: '#c0392b', style: { right: 22, bottom: 26 }, down: () => { T(0).fireL = true; }, up: () => { T(0).fireL = false; } },
