@@ -1625,3 +1625,6 @@ html.mobile-controls body.tank #tbAutoDrive.auto-drive:active{transform:scale(.9
  html.mobile-controls body.tank #tbAutoDrive .auto-drive-icon{font:900 25px/1 Arial,sans-serif!important}
  html.mobile-controls body.tank #tbAutoDrive.auto-drive:active{transform:scale(.96)!important}
 }
+
+/* HUD da Operação Asa de Ferro */
+html.mobile-controls body.tank #tbCannon,html.mobile-controls body.tank #tbMG{min-width:76px}
