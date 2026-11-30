@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TouchState } from '../game/input';
 
 // =====================================================================================
@@ -51,56 +51,107 @@ function Stick({ player, kind, zone, home, color, hint }: StickProps) {
   );
 }
 
-type BtnProps = { label: string; icon: string; size: number; style: React.CSSProperties; color: string; onDown: () => void; onUp?: () => void };
-function Btn({ label, icon, size, style, color, onDown, onUp }: BtnProps) {
-  const ref = useRef<HTMLButtonElement>(null);
+type HudItem = { x?: number; y?: number; opacity: number };
+type HudConfig = Record<string, HudItem>;
+const HUD_KEY = 'arenaverde-hud-v1';
+function loadHud(): HudConfig { try { return JSON.parse(localStorage.getItem(HUD_KEY) || '{}'); } catch { return {}; } }
+type BtnProps = { id: string; label: string; icon: string; size: number; style: React.CSSProperties; color: string; onDown: () => void; onUp?: () => void; editing: boolean; item?: HudItem; onSave: (id: string, item: HudItem) => void; root: React.RefObject<HTMLDivElement | null> };
+function Btn({ id, label, icon, size, style, color, onDown, onUp, editing, item, onSave, root }: BtnProps) {
+  const ref = useRef<HTMLButtonElement>(null), drag = useRef<number>(-1), draft = useRef<HudItem | null>(null);
+  const [preview, setPreview] = useState<HudItem | null>(null);
   useEffect(() => {
-    const b = ref.current!; let id = -1;
-    const d = (e: PointerEvent) => { e.preventDefault(); e.stopPropagation(); id = e.pointerId; try { b.setPointerCapture(id); } catch { /* */ } b.style.transform = 'scale(.9)'; buzz(); onDown(); };
-    const u = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; b.style.transform = ''; onUp?.(); };
+    const b = ref.current!; let pointer = -1;
+    if (editing) { onUp?.(); return; }
+    const d = (e: PointerEvent) => { e.preventDefault(); e.stopPropagation(); pointer = e.pointerId; try { b.setPointerCapture(pointer); } catch { /* */ } b.style.transform = 'scale(.9)'; buzz(); onDown(); };
+    const u = (e: PointerEvent) => { if (e.pointerId !== pointer) return; pointer = -1; b.style.transform = ''; onUp?.(); };
     b.addEventListener('pointerdown', d); b.addEventListener('pointerup', u); b.addEventListener('pointercancel', u); b.addEventListener('lostpointercapture', u as any);
     return () => { b.removeEventListener('pointerdown', d); b.removeEventListener('pointerup', u); b.removeEventListener('pointercancel', u); b.removeEventListener('lostpointercapture', u as any); onUp?.(); };
-  }, [onDown, onUp]);
+  }, [onDown, onUp, editing]);
+  const active = preview || item;
+  const positionStyle: React.CSSProperties = active && active.x !== undefined && active.y !== undefined ? { left: `${active.x}%`, top: `${active.y}%`, right: 'auto', bottom: 'auto' } : style;
+  const pointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!editing) return;
+    e.preventDefault(); e.stopPropagation(); drag.current = e.pointerId;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* */ }
+    const rect = root.current?.getBoundingClientRect(); if (!rect) return;
+    const x = Math.max(0, Math.min(100, ((e.clientX - rect.left - size / 2) / rect.width) * 100));
+    const y = Math.max(0, Math.min(100, ((e.clientY - rect.top - size / 2) / rect.height) * 100));
+    const next = { x, y, opacity: active?.opacity ?? 0.9 }; draft.current = next; setPreview(next);
+  };
+  const pointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!editing || drag.current !== e.pointerId) return;
+    const rect = root.current?.getBoundingClientRect(); if (!rect) return;
+    const next = { x: Math.max(0, Math.min(100, ((e.clientX - rect.left - size / 2) / rect.width) * 100)), y: Math.max(0, Math.min(100, ((e.clientY - rect.top - size / 2) / rect.height) * 100)), opacity: active?.opacity ?? 0.9 };
+    draft.current = next; setPreview(next);
+  };
+  const pointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (drag.current !== e.pointerId) return; drag.current = -1;
+    if (draft.current) onSave(id, draft.current); draft.current = null; setPreview(null);
+  };
   return (
-    <button ref={ref} className="absolute rounded-full touch-none select-none flex flex-col items-center justify-center font-black text-white transition-transform duration-75"
-      style={{ width: size, height: size, ...style, background: `radial-gradient(circle at 35% 30%, ${color}ee, ${color}88 60%, #000a)`, border: '3px solid rgba(255,255,255,.55)', boxShadow: '0 4px 14px rgba(0,0,0,.55)', textShadow: '0 1px 2px #000' }}>
+    <button ref={ref} type="button" onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp}
+      className={`pointer-events-auto absolute rounded-full touch-none select-none flex flex-col items-center justify-center font-black text-white transition-transform duration-75 ${editing ? 'ring-4 ring-lime-300 cursor-move' : ''}`}
+      style={{ width: size, height: size, ...positionStyle, opacity: active?.opacity ?? 0.9, touchAction: 'none', background: `radial-gradient(circle at 35% 30%, ${color}ee, ${color}88 60%, #000a)`, border: '3px solid rgba(255,255,255,.55)', boxShadow: '0 4px 14px rgba(0,0,0,.55)', textShadow: '0 1px 2px #000' }}>
       <span style={{ fontSize: size * 0.34, lineHeight: 1 }}>{icon}</span>
       <span style={{ fontSize: Math.max(8, size * 0.13), letterSpacing: '.05em', marginTop: 2 }}>{label}</span>
     </button>
   );
 }
-
 const TACS: [string, string, string, string][] = [['KeyQ', '🚀', 'FOGUETE', '#c56a1a'], ['KeyE', '💨', 'FUMAÇA', '#5f6b72'], ['KeyR', '🎯', 'MÍSSIL', '#a33b2b'], ['KeyF', '✴️', 'MINA', '#6b6b2a'], ['KeyC', '🧨', 'MORTEIRO', '#7a5a22']];
 
 export default function TouchControls({ layout }: { layout: 'full' | 'split' }) {
   useEffect(() => { TouchState.reset(); return () => TouchState.reset(); }, [layout]);
   const T = (i: 0 | 1) => TouchState.p[i] as any;
-  if (layout === 'full') {
-    return (
+  const root = useRef<HTMLDivElement>(null);
+  const [hud, setHud] = useState<HudConfig>(loadHud);
+  const [editing, setEditing] = useState(false);
+  const [selected, setSelected] = useState('cannon');
+  const saveItem = (id: string, item: HudItem) => setHud((old) => { const next = { ...old, [id]: item }; try { localStorage.setItem(HUD_KEY, JSON.stringify(next)); } catch { /* */ } return next; });
+  const setOpacity = (value: number) => saveItem(selected, { ...(hud[selected] || {}), opacity: value });
+  const actionButtons = layout === 'full'
+    ? [
+      { id: 'cannon', label: 'CANHÃO', icon: '💥', size: 96, color: '#c0392b', style: { right: 22, bottom: 26 }, down: () => { T(0).fireL = true; }, up: () => { T(0).fireL = false; } },
+      { id: 'mg', label: 'METRALH.', icon: '🔫', size: 74, color: '#b7791f', style: { right: 132, bottom: 20 }, down: () => { T(0).fireR = true; }, up: () => { T(0).fireR = false; } },
+      ...TACS.map(([code, icon, label, color], i) => ({ id: `tac-${code}`, label, icon, size: 54, color, style: { right: 18 + i * 60, bottom: 136 }, down: () => { T(0).tac.push(code); } })),
+    ]
+    : [0, 1].flatMap((i) => {
+      const side = i === 0 ? 'left' : 'right';
+      return [
+        { id: `p${i}-cannon`, label: 'CANHÃO', icon: '💥', size: 76, color: '#c0392b', style: { [side]: '31%', bottom: 22 }, down: () => { T(i as 0 | 1).fireL = true; }, up: () => { T(i as 0 | 1).fireL = false; } },
+        { id: `p${i}-mg`, label: 'METRALH.', icon: '🔫', size: 60, color: '#b7791f', style: { [side]: 'calc(31% + 84px)', bottom: 18 }, down: () => { T(i as 0 | 1).fireR = true; }, up: () => { T(i as 0 | 1).fireR = false; } },
+        { id: `p${i}-special`, label: 'ESPECIAL', icon: '★', size: 56, color: '#6a4fb3', style: { [side]: '31%', bottom: 108 }, down: () => { T(i as 0 | 1).tac.push('AUTO'); } },
+      ];
+    });
+  return (
+    <div ref={root} className="absolute inset-0 pointer-events-none">
       <div className="absolute inset-0 pointer-events-none">
-        <div className="pointer-events-auto">
-          <Stick player={0} kind="move" zone={{ left: 0, bottom: 0, width: '45%', height: '62%' }} home={{ x: '120px', y: 'calc(100% - 110px)' }} color="#ffd84a" hint="MOVER" />
-          <Stick player={0} kind="aim" zone={{ right: 0, bottom: 0, width: '55%', height: '62%' }} home={{ x: '50%', y: '50%' }} color="#ff7a5a" hint="ARRASTE PARA MIRAR · SOLTE = MIRA AUTOMÁTICA" />
-          <Btn label="CANHÃO" icon="💥" size={96} color="#c0392b" style={{ right: 22, bottom: 26 }} onDown={() => { T(0).fireL = true; }} onUp={() => { T(0).fireL = false; }} />
-          <Btn label="METRALH." icon="🔫" size={74} color="#b7791f" style={{ right: 132, bottom: 20 }} onDown={() => { T(0).fireR = true; }} onUp={() => { T(0).fireR = false; }} />
-          {TACS.map(([code, icon, label, col], i) => (
-            <Btn key={code} label={label} icon={icon} size={54} color={col} style={{ right: 18 + i * 60, bottom: 136 }} onDown={() => { T(0).tac.push(code); }} />
-          ))}
-        </div>
+        {layout === 'full' ? <>
+          <div className="pointer-events-auto">
+            <Stick player={0} kind="move" zone={{ left: 0, bottom: 0, width: '45%', height: '62%' }} home={{ x: '120px', y: 'calc(100% - 110px)' }} color="#ffd84a" hint="MOVER" />
+            <Stick player={0} kind="aim" zone={{ right: 0, bottom: 0, width: '55%', height: '62%' }} home={{ x: '50%', y: '50%' }} color="#ff7a5a" hint="ARRASTE PARA MIRAR · SOLTE = MIRA AUTOMÁTICA" />
+          </div>
+        </> : <div className="pointer-events-auto">{([0, 1] as const).map((i) => {
+          const side = i === 0 ? 'left' : 'right', color = i === 0 ? '#ffd84a' : '#6fd3ff';
+          return <Stick key={i} player={i} kind="move" zone={{ [side]: 0, bottom: 0, width: '30%', height: '70%' } as any} home={{ x: i === 0 ? '90px' : 'calc(100% - 90px)', y: 'calc(100% - 95px)' }} color={color} hint={`J${i + 1} MOVER`} />;
+        })}</div>}
+        {actionButtons.map((b) => <Btn key={b.id} {...b} editing={editing} item={hud[b.id]} onSave={saveItem} root={root} onDown={b.down} onUp={b.up} />)}
       </div>
-    );
-  }
-  // tela dividida no mesmo aparelho: metade esquerda = J1, metade direita = J2
-  const half = (i: 0 | 1) => {
-    const side = i === 0 ? 'left' : 'right', col = i === 0 ? '#ffd84a' : '#6fd3ff';
-    return (
-      <div key={i} className="pointer-events-auto">
-        <Stick player={i} kind="move" zone={{ [side]: 0, bottom: 0, width: '30%', height: '70%' } as any} home={{ x: i === 0 ? '90px' : 'calc(100% - 90px)', y: 'calc(100% - 95px)' }} color={col} hint={`J${i + 1} MOVER`} />
-        <Btn label="CANHÃO" icon="💥" size={76} color="#c0392b" style={{ [side]: '31%', bottom: 22 } as any} onDown={() => { T(i).fireL = true; }} onUp={() => { T(i).fireL = false; }} />
-        <Btn label="METRALH." icon="🔫" size={60} color="#b7791f" style={{ [side]: 'calc(31% + 84px)', bottom: 18 } as any} onDown={() => { T(i).fireR = true; }} onUp={() => { T(i).fireR = false; }} />
-        <Btn label="ESPECIAL" icon="★" size={56} color="#6a4fb3" style={{ [side]: '31%', bottom: 108 } as any} onDown={() => { T(i).tac.push('AUTO'); }} />
+      <div className="absolute left-3 top-3 z-40 pointer-events-auto flex flex-col items-start gap-2">
+        <button type="button" onClick={() => setEditing((v) => !v)} className="rounded-lg border border-lime-300/70 bg-black/85 px-3 py-2 text-xs font-black tracking-wider text-lime-200 shadow-lg">
+          {editing ? '✓ CONCLUIR HUD' : '⚙ MUDAR HUD'}
+        </button>
+        {editing && <div className="w-56 rounded-xl border border-stone-400/60 bg-black/90 p-3 text-white shadow-2xl">
+          <div className="mb-2 text-xs font-black text-amber-200">PERSONALIZAR CONTROLES</div>
+          <div className="mb-2 text-[10px] text-stone-300">Escolha um botão e arraste-o na tela.</div>
+          <select value={selected} onChange={(e) => setSelected(e.target.value)} className="w-full rounded bg-stone-800 p-2 text-xs">
+            {actionButtons.map((b) => <option key={b.id} value={b.id}>{b.label}{b.id.startsWith('p0-') ? ' · J1' : b.id.startsWith('p1-') ? ' · J2' : ''}</option>)}
+          </select>
+          <label className="mt-3 block text-xs text-stone-200">Transparência: {Math.round((hud[selected]?.opacity ?? 0.9) * 100)}%</label>
+          <input aria-label="Transparência do botão" className="mt-2 w-full accent-lime-400" type="range" min="20" max="100" step="5" value={Math.round((hud[selected]?.opacity ?? 0.9) * 100)} onChange={(e) => setOpacity(Number(e.target.value) / 100)} />
+          <button type="button" onClick={() => { try { localStorage.removeItem(HUD_KEY); } catch { /* */ } setHud({}); }} className="mt-3 w-full rounded border border-stone-500 px-2 py-1.5 text-[10px] font-bold text-stone-200">RESTAURAR PADRÃO</button>
+          <p className="mt-2 text-[10px] text-lime-200">As alterações são salvas automaticamente neste aparelho.</p>
+        </div>}
       </div>
-    );
-  };
-  return <div className="absolute inset-0 pointer-events-none">{half(0)}{half(1)}</div>;
+    </div>
+  );
 }
