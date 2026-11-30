@@ -3362,7 +3362,7 @@
   const tankNet = { ws:null, room:"public", role:"", online:false, started:false, selfReady:false, peerReady:false, playerCount:0, spectatorCount:0, queueCount:0, queued:false, selfOut:false, eliminatedSent:false, lastInput:0, lastSnapshot:0, snapshotSeq:0, lastReceivedSeq:0, levelSent:false, inviteUrl:"", motion:null };
   let tcfg2 = Object.assign({ camo: "verde", cannon: "padrao", chassis: "medio" }, store.get("tank2") || {});
   const tkeys = new Set();
-  const tin = { joy: null, joy2: null, joyX:0, joyY:0, cannon: false, mg: false, spec: false, smoke: false, moveUp:false, moveDown:false, moveLeft:false, moveRight:false, aimLeft:false, aimRight:false, touch:false, mouse:null };
+  const tin = { joy: null, joy2: null, joyX:0, joyY:0, cannon: false, mg: false, spec: false, smoke: false, moveUp:false, moveDown:false, moveLeft:false, moveRight:false, aimLeft:false, aimRight:false, touch:false, mouse:null,autoDrive:false };
   let mobileLastHullAngle = null;
   const mobileCfg = Object.assign({ opacity: 78, sensitivity: 100, size: 100, style: "verde" }, store.get("mobileControls") || {});
   function applyMobileCfg() {
@@ -4861,9 +4861,10 @@
       const [fx0, fy0] = P(ox, oy, 12);
       G(GL.y, fx0, fy0, { r0: 1.8, r1: 3, life: 0.05 });
       const eject = T.tur - Math.PI / 2 + rnd(-0.65, 0.65);
+      if(tCasings.length>=120)tCasings.shift();
       tCasings.push({x:ox+Math.cos(eject)*rnd(2,5),y:oy+Math.sin(eject)*rnd(2,5),
         vx:Math.cos(eject)*rnd(16,34)+rnd(-8,8),vy:Math.sin(eject)*rnd(16,34)+rnd(-8,8),
-        h:rnd(5,9),vz:rnd(24,42),spin:rnd(-13,13),rot:rnd(0,Math.PI*2),life:rnd(.85,1.25)});
+        h:rnd(5,9),vz:rnd(24,42),spin:rnd(-13,13),rot:rnd(0,Math.PI*2),life:999});
     }
     T.mgCd = 0.085;
     sfx("shot");
@@ -5406,9 +5407,8 @@
       if(c.h<0){c.h=0;c.vz=Math.abs(c.vz)*.22;c.vx*=.62;c.vy*=.62;c.spin*=.55;}
     }
     tCasings=tCasings.filter(c=>{
-      if(c.life<=0)return false;
       const [sx,sy]=wiso(c.x,c.y);
-      return sx>=cam.x-90&&sx<=cam.x+VIEW.w+90&&sy>=cam.y-90&&sy<=cam.y+VIEW.h+90;
+      return sx>=cam.x&&sx<=cam.x+VIEW.w&&sy>=cam.y&&sy<=cam.y+VIEW.h;
     });
     // COOPERATIVO LOCAL: o segundo controle pilota um segundo tanque independente.
     if (T2 && T2.hp > 0 && state === "play") {
@@ -5427,7 +5427,8 @@
         if (T2.mgCd <= 0) {
           const a2=T2.tur+(Math.random()-.5)*.08, ex2=T2.tur-Math.PI/2+rnd(-.65,.65);
           tp.push({k:"mg",x:T2.x+Math.cos(a2)*15,y:T2.y+Math.sin(a2)*15,h:12,vx:Math.cos(a2)*560,vy:Math.sin(a2)*560,life:.5,dmg:st2.mgDmg,owner:2});
-          tCasings.push({x:T2.x+Math.cos(ex2)*12,y:T2.y+Math.sin(ex2)*12,vx:Math.cos(ex2)*rnd(16,34),vy:Math.sin(ex2)*rnd(16,34),h:rnd(5,9),vz:rnd(24,42),spin:rnd(-13,13),rot:rnd(0,Math.PI*2),life:rnd(.85,1.25)});
+          if(tCasings.length>=120)tCasings.shift();
+          tCasings.push({x:T2.x+Math.cos(ex2)*12,y:T2.y+Math.sin(ex2)*12,vx:Math.cos(ex2)*rnd(16,34),vy:Math.sin(ex2)*rnd(16,34),h:rnd(5,9),vz:rnd(24,42),spin:rnd(-13,13),rot:rnd(0,Math.PI*2),life:999});
           T2.mgCd=.085;
         }
         T2.mgTimeLeft = Math.max(0, T2.mgTimeLeft - dt); if (T2.mgTimeLeft <= 0) T2.mgRest = 10;
@@ -5450,6 +5451,8 @@
       fwd = Math.abs(pad.ly) > .2 ? -pad.ly : 0;
       rot = Math.abs(pad.lx) > .2 ? pad.lx : 0;
     }
+    const manualMobileStick = mobileTouch && Math.hypot(tin.joyX,tin.joyY) > 0.08;
+    if (tin.autoDrive && !manualMobileStick && !tkeys.has("s") && !tin.moveDown && !(Math.abs(pad.ly)>.2 && pad.ly>0)) fwd = 1;
     if (mobileTouch && Math.hypot(tin.joyX, tin.joyY) > 0.08) {
       // O vetor do stick define uma direção absoluta no mapa; o veículo sempre avança de frente.
       const magnitude = Math.min(1, Math.hypot(tin.joyX, tin.joyY));
@@ -6564,7 +6567,13 @@
     "q",
     "tab",
     "c",
+    "g",
   ]);
+  function toggleAutoDrive(){
+    tin.autoDrive=!tin.autoDrive;
+    const b=$("tbAutoDrive");if(b){b.classList.toggle("on",tin.autoDrive);b.setAttribute("aria-pressed",String(tin.autoDrive));const s=b.querySelector("small");if(s)s.textContent=tin.autoDrive?"MARCHA ON":"MARCHA AUTO";}
+    banner(tin.autoDrive?"AVANÇO AUTOMÁTICO ATIVADO":"AVANÇO AUTOMÁTICO DESATIVADO",1.2);
+  }
   function tKey(e, down) {
     const k = e.key.toLowerCase();
     if (!TANK_KEYS.has(k)) return false;
@@ -6572,6 +6581,7 @@
     if (down) {
       if (k === "tab" && !e.repeat) cycleSpec(1, tankNet.online && tankNet.role === "guest" ? 2 : 1);
       if (k === "c" && !e.repeat && T) { T.centering = true; tin.mouse = null; }
+      if (k === "g" && !e.repeat && MODE === "tank" && state === "play") toggleAutoDrive();
       tkeys.add(k);
       tin.touch = false;
       if (k.startsWith("arrow")) tin.mouse = null;
@@ -6700,6 +6710,8 @@
   const mineButton=$("tbMine");if(mineButton)mineButton.addEventListener("click",()=>{if(mobileTouch&&MODE==="tank"&&state==="play"){audio();useAcc("mine",T,1);}});
   const soldiersButton=$("tbSoldiers");if(soldiersButton)soldiersButton.addEventListener("click",()=>{if(mobileTouch&&MODE==="tank"&&state==="play"){audio();deploySoldiers();soldiersButton.classList.toggle("soldier-ready",soldierCharges>0);}});
   $("tpause").addEventListener("click", () => { audio(); togglePause(); });
+  const autoDriveButton=$("tbAutoDrive");
+  if(autoDriveButton)autoDriveButton.addEventListener("click",()=>{if(MODE==="tank"&&state==="play"){audio();toggleAutoDrive();}});
   $("tOptions").addEventListener("click", () => { audio(); $("tOptionsPanel").hidden = !$("tOptionsPanel").hidden; });
   $("ctlClose").addEventListener("click", () => { $("tOptionsPanel").hidden = true; });
   $("ctlOpacity").addEventListener("input", e => { mobileCfg.opacity = +e.target.value; saveMobileCfg(); });

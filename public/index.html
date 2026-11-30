@@ -15,7 +15,7 @@
     <meta name="apple-mobile-web-app-title" content="Arena Verde" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="style.css?v=29" />
+    <link rel="stylesheet" href="style.css?v=30" />
     <link rel="stylesheet" href="region-manager.css?v=1" />
   </head>
   <body>
@@ -55,6 +55,7 @@
         <div id="banner"></div>
         <div id="tctl">
           <div id="moveStick" class="virtual-stick" aria-label="Joystick de movimento"><i></i><span>MOVER</span></div>
+          <button id="tbAutoDrive" class="auto-drive" type="button" aria-label="Alternar avanço automático" aria-pressed="false">▶<small>MARCHA AUTO</small></button>
           <div class="tbtns" data-drag="fire"><button id="tbCannon" aria-label="Manter pressionado para disparar">◎<small>ATIRAR</small></button><button id="tbMG" aria-label="Metralhadora">▤<small>METRALH.</small></button></div>
           <div class="turret-touch-group" data-drag="turret">
             <div class="turret-touch-pad" role="group" aria-label="Controles de rotação da torreta">
@@ -79,7 +80,7 @@
         </div>
         <button id="tpause" aria-label="Pausar">II</button>
         <div id="tkeys">
-          W/S FRENTE-RÉ · A/D GIRAR · MOUSE MIRA · SETAS TORRETA · ESPAÇO CANHÃO · SHIFT METRALHADORA · E ESPECIAL · Q FUMAÇA · TAB TROCAR · C CENTRALIZAR
+          W/S FRENTE-RÉ · A/D GIRAR · G AVANÇO AUTO · MOUSE MIRA · SETAS TORRETA · ESPAÇO CANHÃO · SHIFT METRALHADORA · E ESPECIAL · Q FUMAÇA · TAB TROCAR · C CENTRALIZAR
         </div>
         <div id="rotate">↻ GIRE O CELULAR PARA JOGAR MELHOR</div>
         <div id="dkeys">ATALHOS · 1–6 CARTAS · Q/0 PÁ · P/ESPAÇO PAUSAR · F VELOCIDADE · ESC CANCELAR</div>
@@ -113,6 +114,6 @@
     </section>
 
     <script src="region-manager.js?v=2" defer></script>
-    <script src="game.js?v=62" defer></script>
+    <script src="game.js?v=63" defer></script>
   </body>
 </html>
