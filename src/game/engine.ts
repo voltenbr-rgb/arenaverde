@@ -69,7 +69,8 @@ export class Game {
     if (this.net) this.wireNet();
     this.last = performance.now();
     const loop = (now) => {
-      const raw = now - this.last, dt = Math.max(0, Math.min(0.05, raw / 1000)); // o 1º quadro pode vir com tempo negativo this.last = now; this.perf(raw);
+      // o 1º quadro pode vir com tempo negativo: o passo de tempo nunca é menor que zero
+      const raw = now - this.last, dt = Math.max(0, Math.min(0.05, raw / 1000)); this.last = now; this.perf(raw);
       if (!this.over && (!this.paused || this.mode === 'online')) this.update(dt);
       this.render(); this.input.endFrame();
       this.raf = requestAnimationFrame(loop);

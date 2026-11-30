@@ -18,6 +18,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const angDiff = (a, b) => ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
 const FONT = '"Segoe UI", Roboto, Arial, sans-serif';
 const INK = '#0b0c08';
+let LIGHT = null; // imagem do foco de luz (noite)
 
 // ---------------------------------------------------------------- desenho isométrico
 const P = (x, y, z = 0) => [x - y, (x + y) / 2 - z];
@@ -161,7 +162,7 @@ export const World2 = {
       this.roadCum = cum; this.roadLen = cum[cum.length - 1];
       const C = M.convoy; (C.kinds || ['abrams', 'leopard', 'challenger']).forEach((kind, i) => {
         const s = (C.lead || 500) - i * (C.gap || 170), p = this.roadAt(s);
-        this.convoy.push({ i, kind, R: new TankRenderer(kind, 16, 24), s, sEnd: this.roadLen - 90 - i * 150, hp: 160, max: 160, alive: true, arrived: false, cd: rnd0(0, 0.3), v: 0,
+        this.convoy.push({ i, kind, R: new TankRenderer(kind, 30, 40), s, sEnd: this.roadLen - 90 - i * 150, hp: 160, max: 160, alive: true, arrived: false, cd: rnd0(0, 0.3), v: 0,
           t: { x: p.x, y: p.y, a: p.a, ta: p.a, v: 0, turnVel: 0, recoil: 0, tread: 0, tp: 0, hit: 0, eq: 0, pod: false, hp: 100 } });
       });
     }
@@ -442,11 +443,13 @@ export const World2 = {
     const dark = 0.9 * (1 - (this.flashL || 0) * 0.7);
     L.fillStyle = `rgba(2,5,16,${dark})`; L.fillRect(0, 0, W2, H2);
     L.globalCompositeOperation = 'destination-out';
-    const hole = (x, y, r, a = 1) => { if (x < -r || y < -r || x > vw + r || y > vh + r) return; x /= 2; y /= 2; r /= 2; const gr = L.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(0,0,0,${a})`); gr.addColorStop(0.55, `rgba(0,0,0,${a * 0.75})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); L.fillStyle = gr; L.fillRect(x - r, y - r, r * 2, r * 2); };
+    // foco de luz: uma imagem pronta (feita 1 vez) carimbada com transparência — bem mais leve que um gradiente por luz
+    if (!LIGHT) { LIGHT = document.createElement('canvas'); LIGHT.width = LIGHT.height = 128; const lg = LIGHT.getContext('2d'), gr = lg.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, '#000'); gr.addColorStop(0.55, 'rgba(0,0,0,.75)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); lg.fillStyle = gr; lg.fillRect(0, 0, 128, 128); }
+    const hole = (x, y, r, a = 1) => { if (x < -r || y < -r || x > vw + r || y > vh + r) return; L.globalAlpha = a; L.drawImage(LIGHT, (x - r) / 2, (y - r) / 2, r, r); };
     const beam = (t, len, spread) => {
       const o = this.iso(t.x, t.y, 10), p1 = this.iso(t.x + Math.cos(t.a - spread) * len, t.y + Math.sin(t.a - spread) * len), p2 = this.iso(t.x + Math.cos(t.a + spread) * len, t.y + Math.sin(t.a + spread) * len), f = this.iso(t.x + Math.cos(t.a) * len, t.y + Math.sin(t.a) * len);
       const gr = L.createLinearGradient(o.x / 2, o.y / 2, f.x / 2, f.y / 2); gr.addColorStop(0, 'rgba(0,0,0,.95)'); gr.addColorStop(0.7, 'rgba(0,0,0,.6)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      L.fillStyle = gr; L.beginPath(); L.moveTo(o.x / 2, o.y / 2); L.lineTo(p1.x / 2, p1.y / 2); L.lineTo(p2.x / 2, p2.y / 2); L.closePath(); L.fill();
+      L.globalAlpha = 1; L.fillStyle = gr; L.beginPath(); L.moveTo(o.x / 2, o.y / 2); L.lineTo(p1.x / 2, p1.y / 2); L.lineTo(p2.x / 2, p2.y / 2); L.closePath(); L.fill();
     };
     for (const p of this.players) if (p.alive && !p.gone) { const s = this.iso(p.t.x, p.t.y, 20); hole(s.x, s.y, 250, 0.97); beam(p.t, 640, 0.36); }
     for (const cv of this.convoy) if (cv.alive) { const s = this.iso(cv.t.x, cv.t.y, 20); hole(s.x, s.y, 170, 0.9); beam(cv.t, 420, 0.3); }
@@ -462,6 +465,6 @@ export const World2 = {
     for (const sh of this.shells) { const s = this.iso(sh.x, sh.y, 36); hole(s.x, s.y, 70, 0.8); }
     for (const m of this.missiles) { const s = this.iso(m.x, m.y, 30); hole(s.x, s.y, 70, 0.8); }
     for (const r of this.rockets) { const s = this.iso(r.x, r.y, 30); hole(s.x, s.y, 50, 0.7); }
-    g.drawImage(c, 0, 0, vw, vh);
+    L.globalAlpha = 1; g.drawImage(c, 0, 0, vw, vh);
   },
 };
