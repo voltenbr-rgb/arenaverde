@@ -4860,11 +4860,13 @@
       tp.push({ k: "mg", x: ox, y: oy, h: 12, vx: Math.cos(a) * 560, vy: Math.sin(a) * 560, life: 0.5, dmg: tcfg.chassis === "merkava" ? st.mgDmg * .62 : st.mgDmg });
       const [fx0, fy0] = P(ox, oy, 12);
       G(GL.y, fx0, fy0, { r0: 1.8, r1: 3, life: 0.05 });
-      const eject = T.tur - Math.PI / 2 + rnd(-0.65, 0.65);
-      if(tCasings.length>=120)tCasings.shift();
-      tCasings.push({x:ox+Math.cos(eject)*rnd(2,5),y:oy+Math.sin(eject)*rnd(2,5),
-        vx:Math.cos(eject)*rnd(16,34)+rnd(-8,8),vy:Math.sin(eject)*rnd(16,34)+rnd(-8,8),
-        h:rnd(5,9),vz:rnd(24,42),spin:rnd(-13,13),rot:rnd(0,Math.PI*2),life:999});
+      if (Math.random() < 0.38) {
+        const eject = T.tur - Math.PI / 2 + rnd(-1.0, 1.0);
+        if(tCasings.length>=90)tCasings.shift();
+        tCasings.push({x:ox+Math.cos(eject)*rnd(2,5),y:oy+Math.sin(eject)*rnd(2,5),
+          vx:Math.cos(eject)*rnd(16,38)+rnd(-12,12),vy:Math.sin(eject)*rnd(16,38)+rnd(-12,12),
+          h:rnd(5,9),vz:rnd(24,42),spin:rnd(-15,15),rot:rnd(0,Math.PI*2),life:rnd(.9,1.5)});
+      }
     }
     T.mgCd = 0.085;
     sfx("shot");
@@ -5408,7 +5410,7 @@
     }
     tCasings=tCasings.filter(c=>{
       const [sx,sy]=wiso(c.x,c.y);
-      return sx>=cam.x&&sx<=cam.x+VIEW.w&&sy>=cam.y&&sy<=cam.y+VIEW.h;
+      return c.life>0 && sx>=cam.x&&sx<=cam.x+VIEW.w&&sy>=cam.y&&sy<=cam.y+VIEW.h;
     });
     // COOPERATIVO LOCAL: o segundo controle pilota um segundo tanque independente.
     if (T2 && T2.hp > 0 && state === "play") {
@@ -5425,10 +5427,12 @@
       if (T2.mgRest <= 0 && (T2.mgTimeLeft || 0) <= 0) T2.mgTimeLeft = st2.mgDuration;
       if (pad2.mg && T2.mgRest <= 0 && T2.mgTimeLeft > 0) {
         if (T2.mgCd <= 0) {
-          const a2=T2.tur+(Math.random()-.5)*.08, ex2=T2.tur-Math.PI/2+rnd(-.65,.65);
+          const a2=T2.tur+(Math.random()-.5)*.08, ex2=T2.tur-Math.PI/2+rnd(-1,1);
           tp.push({k:"mg",x:T2.x+Math.cos(a2)*15,y:T2.y+Math.sin(a2)*15,h:12,vx:Math.cos(a2)*560,vy:Math.sin(a2)*560,life:.5,dmg:st2.mgDmg,owner:2});
-          if(tCasings.length>=120)tCasings.shift();
-          tCasings.push({x:T2.x+Math.cos(ex2)*12,y:T2.y+Math.sin(ex2)*12,vx:Math.cos(ex2)*rnd(16,34),vy:Math.sin(ex2)*rnd(16,34),h:rnd(5,9),vz:rnd(24,42),spin:rnd(-13,13),rot:rnd(0,Math.PI*2),life:999});
+          if(Math.random()<.38){
+            if(tCasings.length>=90)tCasings.shift();
+            tCasings.push({x:T2.x+Math.cos(ex2)*12,y:T2.y+Math.sin(ex2)*12,vx:Math.cos(ex2)*rnd(16,38),vy:Math.sin(ex2)*rnd(16,38),h:rnd(5,9),vz:rnd(24,42),spin:rnd(-15,15),rot:rnd(0,Math.PI*2),life:rnd(.9,1.5)});
+          }
           T2.mgCd=.085;
         }
         T2.mgTimeLeft = Math.max(0, T2.mgTimeLeft - dt); if (T2.mgTimeLeft <= 0) T2.mgRest = 10;
@@ -5452,7 +5456,11 @@
       rot = Math.abs(pad.lx) > .2 ? pad.lx : 0;
     }
     const manualMobileStick = mobileTouch && Math.hypot(tin.joyX,tin.joyY) > 0.08;
-    if (tin.autoDrive && !manualMobileStick && !tkeys.has("s") && !tin.moveDown && !(Math.abs(pad.ly)>.2 && pad.ly>0)) fwd = 1;
+    if (tin.autoDrive) {
+      const reversing = tkeys.has("s") || tin.moveDown || (Math.abs(pad.ly)>.2 && pad.ly>0);
+      if (reversing) tin.autoDrive = false;
+      else if (!manualMobileStick || Math.abs(tin.joyY) < 0.35) fwd = 1;
+    }
     if (mobileTouch && Math.hypot(tin.joyX, tin.joyY) > 0.08) {
       // O vetor do stick define uma direção absoluta no mapa; o veículo sempre avança de frente.
       const magnitude = Math.min(1, Math.hypot(tin.joyX, tin.joyY));
@@ -5465,7 +5473,7 @@
       T.tur += T.ang - mobileLastHullAngle; // conserva o ângulo relativo entre torreta e chassi
       mobileLastHullAngle = T.ang;
     }
-    const target = mobileTouch && Math.hypot(tin.joyX, tin.joyY) > 0.08 ? Math.max(0, fwd) * st.speed : fwd * st.speed * (fwd < 0 ? 0.6 : 1);
+    const target = tin.autoDrive ? st.speed : (mobileTouch && Math.hypot(tin.joyX, tin.joyY) > 0.08 ? Math.max(0, fwd) * st.speed : fwd * st.speed * (fwd < 0 ? 0.6 : 1));
     T.vel += (target - T.vel) * Math.min(1, dt * 5);
     const nx = T.x + Math.cos(T.ang) * T.vel * dt,
       ny = T.y + Math.sin(T.ang) * T.vel * dt;
