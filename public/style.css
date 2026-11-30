@@ -1557,3 +1557,10 @@ html.mobile-controls body.tank #hudModeActions button[hidden]{display:none!impor
  html.mobile-controls body.tank #hudModeActions button{min-height:34px!important;padding:0 10px!important;font-size:9px!important;box-shadow:0 3px 10px #000c!important}
  html.mobile-controls body.tank #tOptions{top:max(12px,env(safe-area-inset-top))!important;left:max(12px,env(safe-area-inset-left))!important}
 }
+
+
+html.mobile-controls body.tank #tbAutoDrive{position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8;pointer-events:auto;min-width:82px;min-height:54px;padding:5px 9px;border:2px solid #d6efb5;border-radius:13px;background:#203b19ef;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:900 20px Arial;box-shadow:0 4px 13px #000b;touch-action:manipulation;opacity:var(--ctl-opacity)}
+html.mobile-controls body.tank #tbAutoDrive small{font:800 7px Arial;white-space:nowrap}
+html.mobile-controls body.tank #tbAutoDrive.on{background:#a65c16f2;border-color:#ffe09a;box-shadow:0 0 0 2px #301c08,0 0 14px #ffc15b99}
+html.mobile-controls body.tank #tbAutoDrive:active{transform:translateX(-50%) scale(.95)}
+@media(pointer:fine){body.tank #tbAutoDrive{display:none!important}}
