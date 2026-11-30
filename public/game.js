@@ -5428,7 +5428,7 @@
           const a2=T2.tur+(Math.random()-.5)*.08, ex2=T2.tur-Math.PI/2+rnd(-.65,.65);
           tp.push({k:"mg",x:T2.x+Math.cos(a2)*15,y:T2.y+Math.sin(a2)*15,h:12,vx:Math.cos(a2)*560,vy:Math.sin(a2)*560,life:.5,dmg:st2.mgDmg,owner:2});
           if(tCasings.length>=120)tCasings.shift();
-          tCasings.push({x:T2.x+Math.cos(ex2)*12,y:T2.y+Math.sin(ex2)*12,vx:Math.cos(ex2)*rnd(16,34),vy:Math.sin(ex2)*rnd(16,34),h:rnd(5,9),vz:rnd(24,42),spin:rnd(-13,13),rot:rnd(0,Math.PI*2),life:rnd(.85,1.25)});
+          tCasings.push({x:T2.x+Math.cos(ex2)*12,y:T2.y+Math.sin(ex2)*12,vx:Math.cos(ex2)*rnd(16,34),vy:Math.sin(ex2)*rnd(16,34),h:rnd(5,9),vz:rnd(24,42),spin:rnd(-13,13),rot:rnd(0,Math.PI*2),life:999});
           T2.mgCd=.085;
         }
         T2.mgTimeLeft = Math.max(0, T2.mgTimeLeft - dt); if (T2.mgTimeLeft <= 0) T2.mgRest = 10;
