@@ -111,7 +111,10 @@ function zombieFrames(v, sp, dpr) {
   F = { frames, ox: padX + w / 2, oy: padT + h, cw, ch }; BAKE.set(key, F); return F;
 }
 
+const byDepth = (a, b) => a.d - b.d;
+
 export const RenderMethods = {
+  _zs: { x: 0, y: 0 },
   // Desenha 1 ou 2 viewports (tela dividida); cada uma com câmera e HUD do seu jogador.
   render() {
     const g = this.ctx, dpr = this.dpr;
@@ -255,21 +258,25 @@ export const RenderMethods = {
       g.lineWidth = 4; g.beginPath(); g.moveTo(-45, 0); g.lineTo(-12, 0); g.moveTo(12, 0); g.lineTo(45, 0); g.moveTo(0, -45); g.lineTo(0, -12); g.moveTo(0, 12); g.lineTo(0, 45); g.stroke(); g.restore(); }
   },
 
+  // Desenho do mundo em ordem de profundidade. Otimizado: árvores e objetos guardam a própria
+  // imagem pronta (sem montar nomes de cache a cada quadro) e as entradas da lista são reaproveitadas
+  // (sem criar funções novas por objeto a cada quadro → menos pausas do coletor de lixo).
   drawWorld(g) {
-    const A = this.A, vw = this.vw, vh = this.vh, t = this.tank, ts = this.iso(t.x, t.y), list = [];
+    const A = this.A, vw = this.vw, vh = this.vh, t = this.tank, ts = this.iso(t.x, t.y);
+    const pool = (this._dpool ||= []), list = (this._dlist ||= []); list.length = 0; let pi = 0;
+    const ent = (d, k, o, x, y) => { let e = pool[pi++]; if (!e) pool.push((e = {})); e.d = d; e.k = k; e.o = o; e.x = x; e.y = y; e.f = null; list.push(e); return e; };
     const inView = (s, w, h) => s.x > -w && s.x < vw + w && s.y > -40 && s.y - h < vh;
+    const stamp = this.dpr * 10 + this.q, dryT = this.theme && this.theme.dry ? 'rgba(168,128,62,.5)' : null, ox = -this.cam.x + vw / 2, oy = -this.cam.y + vh / 2;
+    const tanks = this.players.filter((q) => q.alive && !q.gone).map((q) => ({ x: q.t.x, y: q.t.y, sx: q.t.x - q.t.y + ox, sy: (q.t.x + q.t.y) / 2 + oy }));
     const tree = (p) => {
       if (p.state === 'gone') return;
-      const sp = A.trees[p.v], dw = sp.w * p.s, dh = sp.h * p.s, s = this.iso(p.x, p.y);
       if (!p.state || p.state === 'standing') {
-        if (!inView(s, dw, dh)) return; const d = p.x + p.y;
-        list.push({ d, f: () => {
-          const sq = Math.round(p.s * 10) / 10, B = bakeSprite(`T${p.v}_${sq}_${this.q > 0 ? 1 : 0}`, this.dpr, sp, sq, false, this.q > 0 ? 0.3 : 0, -6 * sq, this.theme && this.theme.dry ? 'rgba(168,128,62,.5)' : null);
-          const hide = d > t.x + t.y && Math.abs(s.x - ts.x) < dw * 0.38 + 55 && s.y > ts.y - 30 && s.y - dh < ts.y + 20;
-          if (hide) g.globalAlpha = 0.38; g.drawImage(B.c, Math.round(s.x - B.ox), Math.round(s.y - B.oy), B.w, B.h); g.globalAlpha = 1;
-        } });
-        return;
+        const sx = p.x - p.y + ox, sy = (p.x + p.y) / 2 + oy, sp = A.trees[p.v], dw = sp.w * p.s, dh = sp.h * p.s;
+        if (sx < -dw || sx > vw + dw || sy < -40 || sy - dh > vh) return;
+        if (p._bs !== stamp) { const sq = Math.round(p.s * 10) / 10; p._B = bakeSprite(`T${p.v}_${sq}_${this.q > 0 ? 1 : 0}`, this.dpr, sp, sq, false, this.q > 0 ? 0.3 : 0, -6 * sq, dryT); p._bs = stamp; p._dw = dw; p._dh = dh; }
+        ent(p.x + p.y, 1, p, sx, sy); return;
       }
+      const s = this.iso(p.x, p.y), sp = A.trees[p.v], dw = sp.w * p.s, dh = sp.h * p.s;
       // Queda pseudo-3D: o eixo da árvore gira do vertical até deitar no plano do chão
       // (com encurtamento de perspectiva), acelerando como sob gravidade, com um leve quique.
       const raw = clamp(p.fallT / TREE_FALL, 0, 1);
@@ -294,21 +301,29 @@ export const RenderMethods = {
       if (p.decor || p.type === 'tree') { tree(p); continue; }
       if (p.hp <= 0) continue;
       if (p.struct) { const s = this.iso(p.x, p.y); if (inView(s, 160, 330)) this.drawStruct(g, p, s, list); continue; }
-      const sp = A.props[p.i], s = this.iso(p.x, p.y), dw = sp.w, dh = sp.h; if (!inView(s, dw, dh)) continue;
-      list.push({ d: p.x + p.y, f: () => {
-        const B = bakeSprite(`P${p.i}_${p.flip ? 1 : 0}_${noShadow ? 0 : 1}`, this.dpr, sp, 1, p.flip, noShadow ? 0 : 0.3, 5);
-        g.drawImage(B.c, Math.round(s.x - B.ox), Math.round(s.y - B.oy), B.w, B.h);
-      } });
+      const sp = A.props[p.i], sx = p.x - p.y + ox, sy = (p.x + p.y) / 2 + oy; if (sx < -sp.w || sx > vw + sp.w || sy < -40 || sy - sp.h > vh) continue;
+      if (p._bs !== stamp) { p._B = bakeSprite(`P${p.i}_${p.flip ? 1 : 0}_${noShadow ? 0 : 1}`, this.dpr, sp, 1, p.flip, noShadow ? 0 : 0.3, 5); p._bs = stamp; }
+      ent(p.x + p.y, 2, p, sx, sy);
     }
     for (const pk of this.pickups) { const s = this.iso(pk.x, pk.y); if (inView(s, 90, 130)) list.push({ d: pk.x + pk.y, f: () => this.drawPickup(g, pk, s) }); }
     for (const n of this.nests) { const s = this.iso(n.x, n.y); if (inView(s, 140, 160)) list.push({ d: n.x + n.y, f: () => this.drawNest(g, n, s) }); }
-    for (const z of this.zombies) { const s = this.iso(z.x, z.y); if (inView(s, 70, 110)) list.push({ d: z.x + z.y, f: () => this.drawZombie(g, z, s) }); }
+    for (const z of this.zombies) { const sx = z.x - z.y + ox, sy = (z.x + z.y) / 2 + oy; if (sx > -70 && sx < vw + 70 && sy > -40 && sy - 110 < vh) ent(z.x + z.y, 3, z, sx, sy); }
     if (this.corpses.length) { this.corpses = this.corpses.filter((c) => this.t - c.t0 < 2.7); for (const c of this.corpses) { const s = this.iso(c.x, c.y); if (inView(s, 110, 110)) list.push({ d: c.x + c.y - 30, f: () => this.drawCorpse(g, c, s) }); } }
     const op = this.mission.outpost;
     for (const a of this.allies) if (a.hp > 0) { const s = this.iso(a.x, a.y, a.z || 0); if (inView(s, 70, 110)) list.push({ d: a.stay && op ? op[0] + op[1] : a.x + a.y, f: () => this.drawSoldier(g, a, s) }); }
     this.drawConvoy(g, list, inView);
     for (const p of this.players) { if (p.gone || !p.alive) continue; const s = this.iso(p.t.x, p.t.y); if (!inView(s, 170, 170)) continue; list.push({ d: p.t.x + p.t.y, f: () => p.tankR.draw(g, p.t, s.x, s.y, this.dpr, this.t) }); }
-    list.sort((a, b) => a.d - b.d); for (const o of list) o.f();
+    list.sort(byDepth);
+    for (const e of list) {
+      if (e.k === 1) { // árvore em pé (fica translúcida se esconder um tanque)
+        const p = e.o, B = p._B, d = e.d; let hide = false;
+        for (const q of tanks) if (d > q.x + q.y && Math.abs(e.x - q.sx) < p._dw * 0.38 + 55 && e.y > q.sy - 30 && e.y - p._dh < q.sy + 20) { hide = true; break; }
+        if (hide) g.globalAlpha = 0.38; g.drawImage(B.c, Math.round(e.x - B.ox), Math.round(e.y - B.oy), B.w, B.h); if (hide) g.globalAlpha = 1;
+      } else if (e.k === 2) { const B = e.o._B; g.drawImage(B.c, Math.round(e.x - B.ox), Math.round(e.y - B.oy), B.w, B.h); }
+      else if (e.k === 3) { this._zs.x = e.x; this._zs.y = e.y; this.drawZombie(g, e.o, this._zs); }
+      else e.f();
+    }
+    list.length = 0;
   },
 
   drawPickup(g, pk, s) {

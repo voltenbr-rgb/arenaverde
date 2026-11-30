@@ -30,7 +30,9 @@ const TAC_DEF = () => ({ KeyQ: { name: 'FOGUETES', n: 0, cd: 0, max: 2.5 }, KeyE
 export const PCOL = ['#ffd84a', '#6fd3ff'];
 export const VERSUS_FRAGS = 5;
 const ZTYPES = ['walker', 'runner', 'brute', 'spitter'], ZSTAT = { walker: [40, 39, 14], runner: [25, 84, 12], brute: [180, 29, 22], spitter: [35, 36, 13] };
-const QUALITY = { dpr: [0.85, 1.15, 1.5], parts: [300, 550, 900] };
+const QUALITY = { dpr: [0.85, 1.1, 1.25], parts: [300, 550, 900] };
+// Ajuste de "sensação" (mais ágil): velocidade, aceleração, curva e giro da torre
+const FEEL = { speed: 1.12, accel: 1.3, turn: 1.22, turret: 2.0 };
 const newTank = (x, y, a) => ({ x, y, a, ta: a, v: 0, turnVel: 0, turretVel: 0, hp: 100, shield: 100, recoil: 0, cannonCd: 0, mgFire: 20, mgCooling: 0, mgT: 0, tread: 0, tp: 0, hit: 0, eq: 14, pod: false });
 
 export class Game {
@@ -413,14 +415,14 @@ export class Game {
 
   // Física, armas e coleta de um jogador (aliases this.tank/this.tac já apontam para ele)
   updatePlayer(p, c, dt) {
-    const t = p.t, st = p.stats, ak = st.accel / 1.75, fw = p.fw, tr = p.tr;
-    const speedTarget = fw * (fw > 0 ? st.speed : st.reverse);
+    const t = p.t, st = p.stats, ak = st.accel / 1.75 * FEEL.accel, fw = p.fw, tr = p.tr;
+    const speedTarget = fw * (fw > 0 ? st.speed : st.reverse) * FEEL.speed;
     const changingDirection = Math.abs(t.v) > 8 && fw !== 0 && Math.sign(t.v) !== Math.sign(fw);
     t.v += (speedTarget - t.v) * Math.min(1, dt * ak * (fw === 0 ? 1.15 : changingDirection ? 2.35 : 1.75));
     if (Math.abs(t.v) < 0.35 && fw === 0) t.v = 0;
     const speedFactor = clamp(Math.abs(t.v) / 150, 0, 1), reverseSign = t.v < -5 ? -1 : 1;
     const turnBase = p.stickMode ? 0.8 + speedFactor * 0.45 : 0.3 + speedFactor * 0.78;
-    t.turnVel += (tr * turnBase * reverseSign * st.turn - t.turnVel) * Math.min(1, dt * 3.2);
+    t.turnVel += (tr * turnBase * reverseSign * st.turn * FEEL.turn - t.turnVel) * Math.min(1, dt * 4.2);
     t.a += t.turnVel * dt;
     let nx = clamp(t.x + Math.cos(t.a) * t.v * dt, 40, W - 40), ny = clamp(t.y + Math.sin(t.a) * t.v * dt, 40, W - 40);
     for (const pr of this.props) if (pr.r && (pr.hp === undefined || pr.hp > 0)) {
@@ -446,8 +448,8 @@ export class Game {
     this.followCam(p, dt);
     // torre
     const aim = Math.atan2(p.aimW.y - t.y, p.aimW.x - t.x), aimError = angDiff(t.ta, aim);
-    const traverseRate = clamp(aimError * 2.2, -st.traverse, st.traverse);
-    t.turretVel += (traverseRate - t.turretVel) * Math.min(1, dt * 3.5); t.ta += t.turretVel * dt;
+    const tmax = st.traverse * FEEL.turret, traverseRate = clamp(aimError * 5, -tmax, tmax);
+    t.turretVel += (traverseRate - t.turretVel) * Math.min(1, dt * 9); t.ta += t.turretVel * dt;
     t.recoil = Math.max(0, t.recoil - dt * 2.2); const hadCd = t.cannonCd > 0; t.cannonCd = Math.max(0, t.cannonCd - dt); if (hadCd && t.cannonCd === 0 && this.locals.includes(p.i)) Sound.reload();
     t.shield = Math.min(100, t.shield + dt * 3);
     // canhão

@@ -197,9 +197,9 @@ export default function App() {
                   </p>
                 </div>
                 {/* Cooperativo no PC: cada jogador entra com o seu aparelho (teclado ou controle) */}
-                {(mode === 'coop' || mode === 'versus') && !touch && <CoopLobby kinds={kinds} setKind={setKind} setActive={setActive} mission={mission} setMission={setMission} onStart={(d) => startLocal(undefined, d)} versus={mode === 'versus'} />}
+                {(mode === 'coop' || mode === 'versus') && !touch && <CoopLobby kinds={kinds} setKind={setKind} setActive={setActive} mission={mission} setMission={setMission} onStart={(d, id) => startLocal(id, d)} versus={mode === 'versus'} />}
                 {/* Escolha da missão (no online, quem cria a sala escolhe; quem entra pelo convite recebe a do anfitrião) */}
-                {mode !== 'versus' && !invite && (
+                {mode !== 'versus' && !invite && !(mode === 'coop' && !touch) && (
                   <div>
                     <div className="text-xs tracking-[0.3em] font-black text-stone-400 mb-2">MISSÃO</div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
