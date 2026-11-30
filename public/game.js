@@ -6170,17 +6170,55 @@
   /* ---------- desenho do modo tanque ---------- */
   const terrainTiles = new WeakMap();
   function drawApache(c,M,hk,t,fl=0){
-    c.save();c.setTransform(M[0],M[1],M[2],M[3],M[4],M[5]);c.translate(t.x,t.y);c.rotate(t.ang);c.transform(1,0,t.bank||0,1,0,0);
-    c.fillStyle="rgba(0,0,0,.28)";c.beginPath();c.ellipse(-2,10,32,12,0,0,7);c.fill();
-    c.fillStyle="#303b2c";c.strokeStyle="#11190f";c.lineWidth=2;c.beginPath();c.moveTo(-20,-5);c.lineTo(-61,-2);c.lineTo(-70,-5);c.lineTo(-70,5);c.lineTo(-58,3);c.lineTo(-20,5);c.closePath();c.fill();c.stroke();
-    c.fillStyle="#46563a";c.beginPath();c.moveTo(-8,-9);c.lineTo(5,-25);c.lineTo(12,-24);c.lineTo(9,-7);c.lineTo(9,7);c.lineTo(12,24);c.lineTo(5,25);c.lineTo(-8,9);c.closePath();c.fill();c.stroke();
-    for(const s of [-1,1]){c.fillStyle="#20291e";c.fillRect(-1,s*20-3,18,6);c.fillStyle="#9ca58a";for(let k=0;k<4;k++){c.beginPath();c.arc(2+k*3,s*22,1.4,0,7);c.fill();}}
-    c.fillStyle=fl>0?"#dce4d3":"#596b47";c.strokeStyle="#11190f";c.lineWidth=2.4;c.beginPath();c.moveTo(29,0);c.quadraticCurveTo(19,-12,4,-13);c.lineTo(-20,-10);c.quadraticCurveTo(-31,-5,-29,0);c.quadraticCurveTo(-31,7,-18,10);c.lineTo(5,13);c.quadraticCurveTo(20,11,29,0);c.closePath();c.fill();c.stroke();
-    c.fillStyle="#273e43";c.strokeStyle="#a6b49a";c.lineWidth=1.2;c.beginPath();c.moveTo(25,-1);c.lineTo(14,-8);c.lineTo(3,-8);c.lineTo(1,0);c.lineTo(14,3);c.closePath();c.fill();c.stroke();
-    c.fillStyle="#222b20";c.beginPath();c.ellipse(30,0,5,5,0,0,7);c.fill();c.strokeStyle="#171d16";c.lineWidth=3;c.beginPath();c.moveTo(17,7);c.lineTo(35,11);c.stroke();
-    c.strokeStyle="#171d16";c.lineWidth=2;c.beginPath();c.moveTo(-13,-10);c.lineTo(-11,-17);c.moveTo(13,-10);c.lineTo(15,-17);c.moveTo(-13,10);c.lineTo(-11,17);c.moveTo(13,10);c.lineTo(15,17);c.stroke();
-    c.fillStyle="#1c241a";c.fillRect(-3,-3,6,6);c.save();c.translate(-2,0);c.rotate(t.rotor||0);c.fillStyle="rgba(18,24,17,.92)";c.fillRect(-2,-44,4,88);c.fillStyle="#9aa18a";c.fillRect(-.7,-43,1.4,86);c.restore();
-    c.save();c.translate(-62,0);c.rotate(-(t.rotor||0)*1.8);c.fillStyle="#1b2419";c.fillRect(-1,-13,2,26);c.fillRect(-13,-1,26,2);c.restore();c.restore();
+    c.save();
+    c.setTransform(M[0],M[1],M[2],M[3],M[4],M[5]);
+    c.translate(t.x,t.y);
+    c.rotate(t.ang);
+    const rotor=t.rotor||0, bank=t.bank||0;
+    // Sombra deslocada: separa visualmente o aparelho do terreno e sugere altitude.
+    c.save();c.translate(-8,13);c.scale(1.12,.78);
+    c.fillStyle="rgba(0,0,0,.34)";c.beginPath();c.ellipse(0,0,59,29,0,0,Math.PI*2);c.fill();c.restore();
+    c.transform(1,0,bank*.35,1,0,0);
+    // Cauda e estabilizador traseiro.
+    c.fillStyle="#263323";c.strokeStyle="#11190f";c.lineWidth=2.4;
+    c.beginPath();c.moveTo(-25,-5);c.lineTo(-67,-3);c.lineTo(-77,-7);c.lineTo(-81,-4);c.lineTo(-81,4);c.lineTo(-77,7);c.lineTo(-67,3);c.lineTo(-25,5);c.closePath();c.fill();c.stroke();
+    c.fillStyle="#536347";c.beginPath();c.moveTo(-64,-4);c.lineTo(-73,-14);c.lineTo(-68,-16);c.lineTo(-53,-4);c.lineTo(-53,4);c.lineTo(-68,16);c.lineTo(-73,14);c.lineTo(-64,4);c.closePath();c.fill();c.stroke();
+    // Fuselagem central larga, com blindagem e laterais anguladas.
+    c.fillStyle="#1b241b";c.beginPath();c.moveTo(-34,-10);c.lineTo(-19,-19);c.lineTo(10,-22);c.lineTo(34,-14);c.lineTo(47,-7);c.lineTo(50,0);c.lineTo(47,7);c.lineTo(34,14);c.lineTo(10,22);c.lineTo(-19,19);c.lineTo(-34,10);c.closePath();c.fill();c.stroke();
+    c.fillStyle=fl>0?"#cbd3b4":"#647653";c.beginPath();c.moveTo(-31,-8);c.lineTo(-17,-16);c.lineTo(10,-18);c.lineTo(33,-11);c.lineTo(43,-5);c.lineTo(45,0);c.lineTo(43,5);c.lineTo(33,11);c.lineTo(10,18);c.lineTo(-17,16);c.lineTo(-31,8);c.closePath();c.fill();
+    c.strokeStyle="#8c9a70";c.lineWidth=1;c.beginPath();c.moveTo(-23,-12);c.lineTo(9,-14);c.lineTo(33,-8);c.moveTo(-23,12);c.lineTo(9,14);c.lineTo(33,8);c.stroke();
+    // Cockpit duplo em tandem, nariz frontal e vidros escuros.
+    c.fillStyle="#202c2b";c.strokeStyle="#a7b68e";c.lineWidth=1.6;
+    c.beginPath();c.moveTo(46,0);c.lineTo(36,-8);c.lineTo(19,-11);c.lineTo(8,-7);c.lineTo(7,0);c.lineTo(8,7);c.lineTo(19,11);c.lineTo(36,8);c.closePath();c.fill();c.stroke();
+    c.fillStyle="#31515a";c.beginPath();c.moveTo(42,-1);c.lineTo(34,-6);c.lineTo(23,-8);c.lineTo(19,-2);c.lineTo(19,2);c.lineTo(23,8);c.lineTo(34,6);c.closePath();c.fill();
+    c.fillStyle="#21383e";c.beginPath();c.moveTo(17,-7);c.lineTo(8,-4);c.lineTo(8,4);c.lineTo(17,7);c.lineTo(20,0);c.closePath();c.fill();
+    c.strokeStyle="#a9b38e";c.lineWidth=1;c.beginPath();c.moveTo(20,0);c.lineTo(35,0);c.stroke();
+    // Asas curtas e suportes de armamento característicos do Apache.
+    for(const s of [-1,1]){
+      c.fillStyle="#3f5034";c.strokeStyle="#172017";c.lineWidth=2;
+      c.beginPath();c.moveTo(-13,s*14);c.lineTo(3,s*18);c.lineTo(12,s*34);c.lineTo(3,s*36);c.lineTo(-12,s*24);c.closePath();c.fill();c.stroke();
+      c.fillStyle="#20271e";c.fillRect(-8,s*24-2,28,5);
+      for(let k=0;k<3;k++){c.fillStyle="#9d9d7b";c.fillRect(-5+k*9,s*29-1.4,5,2.8);c.fillStyle="#293126";c.fillRect(-4+k*9,s*29-1,3,2);}
+      c.fillStyle="#69764f";c.fillRect(-4,s*18-2,12,4);
+    }
+    // Canhão sob o nariz.
+    c.fillStyle="#252c22";c.strokeStyle="#111";c.lineWidth=1.5;c.beginPath();c.ellipse(30,0,8,5,0,0,Math.PI*2);c.fill();c.stroke();
+    c.fillRect(34,-2,13,4);c.fillStyle="#9ba47b";c.fillRect(44,-1,5,2);
+    // Trem de pouso e detalhes laterais.
+    c.strokeStyle="#171e16";c.lineWidth=3;c.beginPath();c.moveTo(-17,-15);c.lineTo(-10,-22);c.moveTo(-17,15);c.lineTo(-10,22);c.stroke();
+    c.fillStyle="#20271e";c.fillRect(-13,-24,7,4);c.fillRect(-13,20,7,4);
+    // Mastro e rotor principal: pás largas, com movimento visível.
+    c.fillStyle="#1c241a";c.beginPath();c.arc(-4,0,7,0,Math.PI*2);c.fill();
+    c.save();c.translate(-4,0);c.rotate(rotor);
+    for(let k=0;k<4;k++){c.rotate(Math.PI/2);c.fillStyle="rgba(20,27,18,.82)";c.beginPath();c.moveTo(-3,-7);c.lineTo(-4,-48);c.quadraticCurveTo(0,-53,4,-48);c.lineTo(3,-7);c.closePath();c.fill();c.strokeStyle="#9da68a";c.lineWidth=.8;c.stroke();}
+    c.restore();
+    // Rotor de cauda.
+    c.save();c.translate(-76,0);c.rotate(-rotor*1.7);
+    c.fillStyle="#1b2419";c.fillRect(-1.5,-13,3,26);c.fillRect(-13,-1.5,26,3);
+    c.restore();
+    // Reflexos metálicos e luzes de navegação.
+    c.fillStyle="#d7d2a0";c.fillRect(39,-7,3,2);c.fillStyle="#d34a35";c.fillRect(-29,-13,3,3);c.fillStyle="#55b7b0";c.fillRect(-29,10,3,3);
+    c.restore();
   }
   function tRender() {
     const VWt = VIEW.w,
