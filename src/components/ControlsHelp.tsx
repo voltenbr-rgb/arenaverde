@@ -24,6 +24,33 @@ export default function ControlsHelp({ mode, touch }: { mode: string; touch: boo
       </div>
     );
   }
+  const pad = (
+    <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+      <div className="col-span-2 font-black text-[11px] text-sky-300">🎮 CONTROLE (PS4)</div>
+      <Row a={<K>Analógico esq.</K>} b="mover" /><Row a={<K>Analógico dir.</K>} b="mirar (solto = mira sozinha)" />
+      <Row a={<K>R1</K>} b="metralhadora" /><Row a={<K>R2</K>} b="canhão" />
+      <Row a={<K>□</K>} b="foguetes" /><Row a={<K>△</K>} b="míssil" />
+      <Row a={<K>○ / L2</K>} b="fumaça" /><Row a={<K>✕ / ↓</K>} b="mina" />
+      <Row a={<K>L1</K>} b="morteiro" /><Row a={<K>OPTIONS</K>} b="pausa" />
+    </div>
+  );
+  if (mode === 'coop') {
+    return (
+      <div className="text-xs text-stone-300 bg-black/55 border border-lime-800/60 rounded-lg p-3">
+        <div className="text-[10px] tracking-[0.3em] text-lime-400 font-black mb-2">🤝 COOPERATIVO · MESMA TELA</div>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 content-start">
+            <div className="col-span-2 font-black text-[11px] text-amber-200">⌨️ TECLADO E MOUSE</div>
+            <Row a={<K>WASD</K>} b="mover" /><Row a={<K>Mouse</K>} b="mirar" />
+            <Row a={<K>Clique esq.</K>} b="metralhadora" /><Row a={<K>Clique dir.</K>} b="canhão" />
+            <Row a={<K>Q E R F C</K>} b="táticos" /><Row a={<K>P / Esc</K>} b="pausa" />
+          </div>
+          {pad}
+        </div>
+        <p className="mt-2 text-stone-400">Cada jogador usa o aparelho com que entrou. Fiquem perto: a câmera mostra os dois.</p>
+      </div>
+    );
+  }
   return (
     <div className="text-xs text-stone-300 bg-black/55 border border-lime-800/60 rounded-lg p-3">
       <div className="text-[10px] tracking-[0.3em] text-lime-400 font-black mb-2">⌨️ CONTROLES {two ? '· 2 JOGADORES NO MESMO TECLADO' : '· PC'}</div>
@@ -46,9 +73,10 @@ export default function ControlsHelp({ mode, touch }: { mode: string; touch: boo
           <span><K>WASD / Setas</K> — mover</span><span><K>Mouse</K> — mirar torre</span>
           <span><K>Clique esq.</K> — metralhadora</span><span><K>Clique dir.</K> — canhão</span>
           <span><K>Q</K> foguetes · <K>E</K> fumaça</span><span><K>R</K> míssil · <K>F</K> mina · <K>C</K> morteiro</span>
-          <span><K>P/Esc</K> pausa · <K>M</K> som</span><span>🎮 Gamepad também funciona</span>
+          <span><K>P/Esc</K> pausa · <K>M</K> som</span><span>🎮 Controle também funciona</span>
         </div>
       )}
+      {!two && <div className="mt-3 pt-2 border-t border-stone-700/70">{pad}</div>}
     </div>
   );
 }

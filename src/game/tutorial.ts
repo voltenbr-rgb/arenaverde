@@ -13,11 +13,11 @@ const TACS = ['KeyE', 'KeyR', 'KeyF', 'KeyC'];
 // [título, dica PC, dica celular, dica controle]
 const STEPS = [
   ['Leve o tanque até o círculo amarelo', 'W/S ou ↑/↓ anda · A/D ou ←/→ vira', 'Use o analógico da ESQUERDA (MOVER)', 'Analógico esquerdo: andar e virar'],
-  ['Destrua os 3 alvos com a METRALHADORA', 'Mire com o MOUSE e SEGURE o clique ESQUERDO', 'Arraste o dedo no lado direito para mirar e segure METRALH.', 'Analógico direito mira · segure RB'],
-  ['Derrube a CASA ZUMBI com o CANHÃO', 'Clique DIREITO (ou Espaço) dispara o canhão', 'Toque no botão CANHÃO', 'RT (ou A) dispara o canhão'],
+  ['Destrua os 3 alvos com a METRALHADORA', 'Mire com o MOUSE e SEGURE o clique ESQUERDO', 'Arraste o dedo no lado direito para mirar e segure METRALH.', 'Analógico direito mira · segure R1'],
+  ['Derrube a CASA ZUMBI com o CANHÃO', 'Clique DIREITO (ou Espaço) dispara o canhão', 'Toque no botão CANHÃO', 'R2 dispara o canhão'],
   ['Pegue o LANÇA-FOGUETES', 'Passe com o tanque por cima da caixa laranja', 'Passe com o tanque por cima da caixa laranja', 'Passe com o tanque por cima da caixa laranja'],
-  ['Dispare uma salva de FOGUETES', 'Aperte Q (os foguetes vão onde o mouse mira)', 'Toque no botão FOGUETE', 'Botão X dispara os foguetes'],
-  ['Experimente outro equipamento', 'E fumaça · R míssil · F mina · C morteiro', 'Toque em MÍSSIL, FUMAÇA, MINA ou MORTEIRO', 'B fumaça · Y míssil · LB morteiro · ↓ mina'],
+  ['Dispare uma salva de FOGUETES', 'Aperte Q (os foguetes vão onde o mouse mira)', 'Toque no botão FOGUETE', '□ (quadrado) dispara os foguetes'],
+  ['Experimente outro equipamento', 'E fumaça · R míssil · F mina · C morteiro', 'Toque em MÍSSIL, FUMAÇA, MINA ou MORTEIRO', '△ míssil · ○ fumaça · ✕ mina · L1 morteiro'],
   ['Última prova: elimine a horda!', 'Use tudo o que aprendeu — passar por cima também mata zumbis', 'Use tudo o que aprendeu — passar por cima também mata zumbis', 'Use tudo o que aprendeu — passar por cima também mata zumbis'],
 ];
 

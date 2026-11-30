@@ -74,12 +74,12 @@ export function speak(key) {
       const c = Sound.ctx, s = c.createBufferSource(), hp = c.createBiquadFilter(), lp = c.createBiquadFilter(), sh = c.createWaveShaper(), g = c.createGain();
       hp.type = 'highpass'; hp.frequency.value = 350; lp.type = 'lowpass'; lp.frequency.value = 3400;
       const curve = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 2.2); } sh.curve = curve;
-      g.gain.value = 0.9; s.buffer = b; s.connect(hp); hp.connect(sh); sh.connect(lp); lp.connect(g); g.connect(Sound.master); s.start(c.currentTime + 0.12);
+      g.gain.value = 0.9; s.buffer = b; s.connect(hp); hp.connect(sh); sh.connect(lp); lp.connect(g); g.connect(Sound.voiceBus || Sound.master); s.start(c.currentTime + 0.12);
       s.onended = () => Sound.radioClick(true); cur = s; return;
     }
     if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
     const u = new SpeechSynthesisUtterance(text); u.lang = 'pt-BR'; const v = ptVoice(); if (v) u.voice = v;
-    u.rate = 1.08; u.pitch = 0.78; u.volume = 1; u.onend = () => Sound.radioClick(true);
+    u.rate = 1.08; u.pitch = 0.78; u.volume = Sound.getVol().voice; u.onend = () => Sound.radioClick(true);
     try { speechSynthesis.cancel(); setTimeout(() => speechSynthesis.speak(u), 120); } catch { /* */ }
   });
   return est;

@@ -156,6 +156,12 @@ O código pode ser usado como base para seus jogos. A arte em `src/assets/` foi 
 
 **Abertura em vídeo:** `public/video/abertura.mp4` (HD) e `abertura_480.mp4` (celular), gravados com o próprio jogo. Toca na primeira vez que a pessoa entra (com PULAR), fica na página inicial e no menu.
 
+**Cooperativo na mesma tela:** cada jogador entra com o seu aparelho — J1 aperta ENTER (teclado e mouse) ou ✕ no controle, escolhe o tanque e confirma; depois o J2 aperta ✕ em outro controle (ou ENTER, se o J1 estiver no controle). Os dois jogam na tela inteira, com a câmera entre eles; um tanque não consegue sair da tela do outro. A tela dividida ficou só para o versus.
+
+**Controle (PS4):** R1 metralhadora · R2 canhão · □ foguetes · △ míssil · ○/L2 fumaça · ✕/↓ mina · L1 morteiro · OPTIONS pausa · analógico esquerdo anda · analógico direito mira.
+
+**Volume:** o botão 🔊 abre o painel com volumes separados de efeitos, música e vozes do rádio (também na pausa); fica salvo no aparelho.
+
 **Pausa automática:** ao sair do app/aba, bloquear a tela ou receber ligação, o jogo pausa sozinho (no online só o som para).
 
 | Nº | Missão | Clima / terreno | Objetivo |

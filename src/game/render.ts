@@ -154,7 +154,9 @@ export const RenderMethods = {
     g.restore();
     if (!this.versus) this.drawWeather(g); // anoitecer, chuva, noite (missões 4–10)
     if (this.cinematic) return; // gravação do vídeo de abertura: só o mundo, sem painel
-    this.drawTags(g); this.drawCrosshair(g);
+    this.drawTags(g);
+    if (this.shared) { const me = this.cur; for (const q of this.players) if (q.alive && !q.gone) { this.setCur(q); this.drawCrosshair(g); } this.setCur(me); }
+    else this.drawCrosshair(g);
     const t = this.tank;
     if (this.q > 0) {
       if (!this._vig || this._vig.width !== Math.ceil(vw / 2) || this._vig.height !== Math.ceil(vh / 2)) {
@@ -166,6 +168,7 @@ export const RenderMethods = {
     }
     if (this.cur.alive && t.hp < 35) { const a = (0.18 + Math.sin(this.t * 6) * 0.1) * (1 - t.hp / 35); const vg = g.createRadialGradient(vw / 2, vh / 2, vh * 0.3, vw / 2, vh / 2, Math.max(vw, vh) * 0.7); vg.addColorStop(0, 'rgba(160,0,0,0)'); vg.addColorStop(1, `rgba(160,0,0,${a * 3})`); g.fillStyle = vg; g.fillRect(0, 0, vw, vh); }
     this.drawHUD(g, split);
+    if (this.shared && this.players[1]) this.drawCoopPanel(g, this.players[1]);
     if (this.tut) this.drawTutorial(g);
     this.drawRadio(g);
   },
@@ -430,6 +433,27 @@ export const RenderMethods = {
     if (!rdy) { g.beginPath(); g.strokeStyle = '#ffe27a'; g.lineWidth = 3.5; g.arc(b.x, b.y, 19, -Math.PI / 2, -Math.PI / 2 + (1 - t.cannonCd / 2.5) * 6.283); g.stroke(); }
   },
 
+  // Cooperativo na mesma tela: painel compacto do jogador 2 (o do jogador 1 é o painel normal)
+  drawCoopPanel(g, P) {
+    const t = P.t, vw = this.vw, ms = this.touch ? Math.min(104, vw * 0.2) : 0, w = 232, h = 100;
+    const x = this.touch ? vw - ms - 34 - w : vw - w - 12, y = this.touch ? 70 : 66;
+    const sig = `${Math.round(t.hp)}|${Math.round(t.shield)}|${t.mgCooling > 0 ? 'c' + t.mgCooling.toFixed(1) : t.mgFire.toFixed(0)}|${t.cannonCd.toFixed(1)}|${P.alive ? 1 : Math.ceil(P.respawnT)}|${['KeyQ', 'KeyR', 'KeyE', 'KeyF', 'KeyC'].map((k) => P.tac[k].n).join(',')}`;
+    const pad = P.pad >= 0;
+    const c = this.hudCache('P2', sig, w + 6, h + 8, (g) => {
+      panel(g, 1, 1, w, h, 9);
+      txt(g, `${P.name} · ${P.stats.name}`, 14, 19, 11, P.col, 'left', '900'); txt(g, pad ? '🎮' : '⌨️', w - 12, 19, 11, '#fff', 'right');
+      if (!P.alive) { txt(g, `TANQUE DESTRUÍDO · volta em ${Math.max(0, Math.ceil(P.respawnT))} s`, 14, 52, 11, '#ff9a8a'); return; }
+      const hpc = t.hp > 55 ? ['#9be85a', '#3f8f1e'] : t.hp > 28 ? ['#ffd24a', '#c27a10'] : ['#ff6a5a', '#b02418'];
+      txt(g, 'BLINDAGEM', 14, 37, 9, '#c6cba8'); gauge(g, 84, 30, w - 96, 9, t.hp / 100, hpc[0], hpc[1]);
+      txt(g, 'ESCUDO', 14, 51, 9, '#c6cba8'); gauge(g, 84, 45, w - 96, 7, t.shield / 100, '#7fd6ff', '#2a7fb8');
+      const cool = t.mgCooling > 0; txt(g, 'MG', 14, 65, 9, cool ? '#ffae5a' : '#c6cba8'); gauge(g, 34, 58, 70, 7, cool ? 1 - t.mgCooling / 10 : t.mgFire / 20, '#ffe27a', '#c8962a');
+      txt(g, 'CANHÃO', 114, 65, 9, '#c6cba8'); gauge(g, 160, 58, w - 172, 7, 1 - t.cannonCd / 2.5, t.cannonCd > 0 ? '#e8a060' : '#9be85a', t.cannonCd > 0 ? '#a05a20' : '#3f8f1e');
+      const L = pad ? ['□', '△', '○', '✕', 'L1'] : ['6', '8', '7', '9', '0'];
+      ['KeyQ', 'KeyR', 'KeyE', 'KeyF', 'KeyC'].forEach((k, i) => { const xx = 14 + i * 43; txt(g, L[i], xx, 88, 11, '#ffd84a', 'left', '900'); txt(g, String(P.tac[k].n), xx + (L[i].length > 1 ? 17 : 12), 88, 11, P.tac[k].n ? '#fff' : '#777'); });
+    });
+    g.drawImage(c, x, y, w + 6, h + 8);
+    if (P.toast) { g.save(); g.globalAlpha = Math.min(1, P.toast.t * 2); txt(g, P.toast.text, x + w / 2, y + h + 22, 11, P.toast.col || '#fff', 'center', '800'); g.restore(); }
+  },
   drawHUD(g, split) {
     const t = this.tank, vw = this.vw, vh = this.vh, P = this.cur;
     this.baseT(g);

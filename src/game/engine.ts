@@ -14,7 +14,7 @@ import { Tutorial } from './tutorial';
 import { Radio, loadVoices, stopVoice, pauseVoice } from './radio';
 import { TankRenderer, worldLenFor, TANKS, mountPoints } from './tank';
 import { Sound } from './audio';
-import { Input } from './input';
+import { Input, PAD_ANY } from './input';
 
 const W = 3200; // tamanho do mundo
 let RNG = Math.random; // trocado por gerador com semente durante a geração do mundo
@@ -54,15 +54,19 @@ export class Game {
       this.players.push({ i, kind, stats: TANKS[kind], tankR: new TankRenderer(kind), mounts: mountPoints(kind), ctrl: 'none', pad: -1, name: (cfg.names && cfg.names[i]) || `J${i + 1}`, col: PCOL[i] });
     }
     const local = this.touch ? 'touch' : 'kbm';
-    if (this.mode === 'solo') { Object.assign(this.players[0], { ctrl: local, pad: 0 }); this.locals = [0]; }
+    if (this.mode === 'solo') { Object.assign(this.players[0], { ctrl: local, pad: PAD_ANY }); this.locals = [0]; }
     else if (this.mode === 'online') {
-      if (this.role === 'client') { Object.assign(this.players[1], { ctrl: local, pad: 0 }); this.locals = [1]; }
-      else { Object.assign(this.players[0], { ctrl: local, pad: 0 }); this.players[1].ctrl = 'remote'; this.locals = [0]; }
+      if (this.role === 'client') { Object.assign(this.players[1], { ctrl: local, pad: PAD_ANY }); this.locals = [1]; }
+      else { Object.assign(this.players[0], { ctrl: local, pad: PAD_ANY }); this.players[1].ctrl = 'remote'; this.locals = [0]; }
     } else {
       Object.assign(this.players[0], { ctrl: this.touch ? 'touchL' : 'kb1', pad: 0 });
       Object.assign(this.players[1], { ctrl: this.touch ? 'touchR' : 'kb2', pad: 1 });
+      // Aparelho escolhido na tela de entrada: { type: 'kbm' } (teclado e mouse) ou { type: 'pad', index }
+      if (cfg.devices) cfg.devices.forEach((d, i) => { if (!d || !this.players[i]) return; Object.assign(this.players[i], d.type === 'kbm' ? { ctrl: 'kbm', pad: -1 } : { ctrl: 'none', pad: d.index }); });
       this.locals = [0, 1];
     }
+    // Cooperativo local: os dois na MESMA tela (câmera entre eles). Tela dividida só no versus.
+    this.shared = this.mode === 'coop';
     this.remoteCmd = null; this.remoteTac = []; this.tacQ = []; this.sendT = 0; this.evOut = []; this.snapN = 0;
     this.qMax = this.touch ? 1 : 2; this.q = (this.touch || this.locals.length > 1) ? 1 : 2; this.frameEMA = 16; this.perfT = 0;
     this.paused = false; this.over = false; this.raf = 0;
@@ -103,7 +107,7 @@ export class Game {
   // Viewports: 1 jogador = tela cheia; 2 locais = tela dividida (lado a lado em paisagem, empilhada em retrato)
   getViews() {
     const L = this.locals, W0 = this.fullW, H0 = this.fullH;
-    if (L.length === 1) return [{ p: this.players[L[0]], x: 0, y: 0, w: W0, h: H0 }];
+    if (L.length === 1 || this.shared) return [{ p: this.players[L[0]], x: 0, y: 0, w: W0, h: H0 }];
     const [a, b] = L.map((i) => this.players[i]);
     if (W0 >= H0) { const w = Math.floor(W0 / 2); return [{ p: a, x: 0, y: 0, w: w - 2, h: H0 }, { p: b, x: w + 2, y: 0, w: W0 - w - 2, h: H0 }]; }
     const h = Math.floor(H0 / 2); return [{ p: a, x: 0, y: 0, w: W0, h: h - 2 }, { p: b, x: 0, y: h + 2, w: W0, h: H0 - h - 2 }];
@@ -122,7 +126,7 @@ export class Game {
     this.starts = starts;
     for (const p of this.players) {
       const [x, y, a] = starts[p.i]; p.t = newTank(x, y, a); p.tac = TAC_DEF(); p.salvo = null; p.alive = true; p.respawnT = 0; p.frags = 0; p.toast = null; p.gone = false;
-      p.cam = { x: x - y, y: (x + y) / 2 }; p.aimW = { x: x + Math.cos(a) * 300, y: y + Math.sin(a) * 300 }; p.aimAng = a; p.manualT = 0; p.atT = 0; p.target = null; p.tgt = null;
+      p.cam = this.shared && p.i > 0 ? this.players[0].cam : { x: x - y, y: (x + y) / 2 }; p.aimW = { x: x + Math.cos(a) * 300, y: y + Math.sin(a) * 300 }; p.aimAng = a; p.manualT = 0; p.atT = 0; p.target = null; p.tgt = null;
     }
     const MV = this.versus ? { type: 'versus' } : M; // no versus: só o mapa, sem objetivos
     this.convoy = []; this.base = null;
@@ -335,7 +339,7 @@ export class Game {
     else { const o = this.players.find((q) => q !== p && q.alive) || this.players[0]; a = o.t.a; x = clamp(o.t.x - Math.cos(a) * 140 + Math.sin(a) * 60, 60, W - 60); y = clamp(o.t.y - Math.sin(a) * 140 - Math.cos(a) * 60, 60, W - 60); }
     const keep = p.t; p.t = newTank(x, y, a); p.t.pod = keep.pod; p.alive = true; p.respawnT = 0;
     if (!this.versus) { p.t.hp = 70; p.t.shield = 60; }
-    p.cam = { x: x - y, y: (x + y) / 2 };
+    if (!this.shared) p.cam = { x: x - y, y: (x + y) / 2 };
     this.setToast(p, 'DE VOLTA À AÇÃO!', '#9be85a', 2);
   }
   finish(res) {
@@ -381,6 +385,13 @@ export class Game {
     if (this.role === 'host') this.netTick(dt);
   }
   followCam(p, dt) {
+    if (this.shared) { // câmera única no meio dos tanques vivos
+      if (p !== this.players[0]) return;
+      const live = this.players.filter((q) => q.alive && !q.gone), L = live.length ? live : this.players;
+      const mx = L.reduce((s, q) => s + q.t.x, 0) / L.length, my = L.reduce((s, q) => s + q.t.y, 0) / L.length, k = Math.min(1, dt * 3);
+      const tc = { x: mx - my, y: (mx + my) / 2 - Math.min(50, this.fullH * 0.06) };
+      p.cam.x += (tc.x - p.cam.x) * k; p.cam.y += (tc.y - p.cam.y) * k; return;
+    }
     let o = p.t; if (!p.alive && !this.versus) { const q = this.players.find((x) => x.alive && x !== p); if (q) o = q.t; }
     const view = this.getViews().find((v) => v.p === p), vh = view?.h || this.fullH, single = this.locals.length === 1;
     // Celular (1 jogador): tanque mais embaixo (~70% da altura), para enxergar os inimigos à frente.
@@ -415,6 +426,11 @@ export class Game {
       }
     }
     if (this.convoy.length) [nx, ny] = this.convoyPush(nx, ny, t);
+    // Coleira do cooperativo: um tanque não se afasta a ponto de sair da tela do outro
+    if (this.shared) for (const q of this.players) if (q !== p && q.alive && !q.gone) {
+      const lx = this.fullW - 220, ly = this.fullH - 230, sx = (nx - ny) - (q.t.x - q.t.y), sy = (nx + ny) / 2 - (q.t.x + q.t.y) / 2, ox = (t.x - t.y) - (q.t.x - q.t.y), oy = (t.x + t.y) / 2 - (q.t.x + q.t.y) / 2;
+      if ((Math.abs(sx) > lx && Math.abs(sx) > Math.abs(ox)) || (Math.abs(sy) > ly && Math.abs(sy) > Math.abs(oy))) { nx = t.x; ny = t.y; t.v *= 0.6; if (this.locals.includes(p.i) && (!p.leashT || this.t - p.leashT > 3)) { p.leashT = this.t; this.setToast(p, 'FIQUE PERTO DO SEU PARCEIRO!', '#ffcf80', 1.6); } }
+    }
     for (const q of this.players) if (q !== p && q.alive && !q.gone) { const dx = nx - q.t.x, dy = ny - q.t.y, d = Math.hypot(dx, dy); if (d < 78 && d > 0) { const push = (78 - d) / d * 0.5; nx += dx * push; ny += dy * push; t.v *= 0.9; } }
     t.x = nx; t.y = ny; t.tread += t.v * dt + tr * 40 * dt;
     t.hit = Math.max(0, t.hit - dt); t.tp += tr * dt * 45; this.ground.track(t);

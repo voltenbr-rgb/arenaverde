@@ -6,7 +6,6 @@ import { Sound } from './game/audio';
 import { isTouchDevice } from './game/input';
 import { roomFromUrl } from './game/net';
 import { TANKS } from './game/tank';
-import { radioOn, setRadioOn } from './game/radio';
 import { MISSION_LIST, getMission, loadMission, markDone, doneMissions, isUnlocked, missionLabel, allStars, saveStars } from './game/missions';
 import Garage from './components/Garage';
 import ControlsHelp from './components/ControlsHelp';
@@ -14,12 +13,14 @@ import OnlineLobby, { type OnlineStart } from './components/OnlineLobby';
 import TouchControls from './components/TouchControls';
 import Landing from './landing/Landing';
 import IntroVideo, { introSeen } from './components/IntroVideo';
+import VolumePanel from './components/VolumePanel';
+import CoopLobby, { type Device } from './components/CoopLobby';
 
 type Mode = 'solo' | 'coop' | 'versus' | 'online';
 type Screen = 'menu' | 'garage' | 'lobby' | 'game';
 const MODES: { id: Mode; icon: string; title: string; sub: string; col: string }[] = [
   { id: 'solo', icon: '🎯', title: 'SOLO', sub: 'Campanha · 10 missões', col: '#9be85a' },
-  { id: 'coop', icon: '🤝', title: 'COOPERATIVO', sub: '2 jogadores · tela dividida · mesma missão', col: '#ffd84a' },
+  { id: 'coop', icon: '🤝', title: 'COOPERATIVO', sub: '2 jogadores na mesma tela · teclado e/ou controles', col: '#ffd84a' },
   { id: 'versus', icon: '⚔️', title: 'VERSUS', sub: 'Tela dividida · J1 × J2 · primeiro a 5 abates', col: '#ff7a5a' },
   { id: 'online', icon: '🌐', title: 'ONLINE', sub: 'Coop com um amigo pelo link · PC ou celular', col: '#6fd3ff' },
 ];
@@ -53,8 +54,6 @@ export default function App() {
   const [loadingM, setLoadingM] = useState(false);
   const [done, setDone] = useState<string[]>(() => doneMissions());
   const [stars, setStars] = useState<Record<string, number>>(() => allStars());
-  const [music, setMusicOn] = useState(() => Sound.musicOn);
-  const [radio, setRadio] = useState(() => radioOn());
   const [gameKey, setGameKey] = useState(0);
   const [paused, setPaused] = useState(false);
   const [end, setEnd] = useState<any>(null);
@@ -65,6 +64,7 @@ export default function App() {
   const [portrait, setPortrait] = useState(() => innerHeight > innerWidth);
   const [short, setShort] = useState(() => innerHeight < 560);
   const [intro, setIntro] = useState(false);
+  const [volOpen, setVolOpen] = useState(false);
   const [fs, setFs] = useState(false);
   useEffect(() => { const f = () => setFs(isFullscreen()); document.addEventListener('fullscreenchange', f); document.addEventListener('webkitfullscreenchange', f); return () => { document.removeEventListener('fullscreenchange', f); document.removeEventListener('webkitfullscreenchange', f); }; }, []);
   // abertura em vídeo: toca sozinha na primeira vez que a pessoa entra no jogo
@@ -103,11 +103,11 @@ export default function App() {
   const pickMode = (m: Mode) => { setMode(m); setActive(0); setScreen('garage'); };
   // Cada missão é baixada só quando vai ser jogada (public/missions/<id>.json); depois fica no aparelho
   const fetchMission = async (id: string) => { setLoadingM(true); try { return await loadMission(id); } finally { setLoadingM(false); } };
-  const startLocal = async (id?: string) => {
+  const startLocal = async (id?: string, devices?: Device[]) => {
     Sound.init(); if (touch && CAN_FS && !isFullscreen()) enterFullscreen(); // no celular, a partida já abre em tela cheia
     const mid = typeof id === 'string' ? id : mission; if (typeof id === 'string') setMission(id);
     let md; try { md = await fetchMission(mode === 'versus' ? 'resgate' : mid); } catch { alert('Não foi possível baixar a missão. Verifique a internet e tente de novo.'); return; }
-    setEnd(null); setPaused(false); setCfg({ mode, kinds: mode === 'solo' ? [kinds[0]] : kinds, role: 'local', mission: mid, missionData: md }); setGameKey((k) => k + 1); setScreen('game');
+    setEnd(null); setPaused(false); setCfg({ mode, kinds: mode === 'solo' ? [kinds[0]] : kinds, role: 'local', mission: mid, missionData: md, devices: mode === 'coop' ? devices || cfg?.devices : undefined }); setGameKey((k) => k + 1); setScreen('game');
   };
   const startOnline = async (s: OnlineStart) => {
     Sound.init(); if (touch && CAN_FS && !isFullscreen()) enterFullscreen();
@@ -127,7 +127,6 @@ export default function App() {
   const toLanding = () => { toMenu(); history.pushState(null, '', location.pathname + location.search); setView('landing'); };
   const restart = () => { Sound.init(); setEnd(null); setPaused(false); setGameKey((k) => k + 1); };
   const toggleMute = () => setMuted(Sound.toggle());
-  const toggleMusic = () => setMusicOn(Sound.setMusic(!music));
   // Pular o treinamento: conta como visto e já deixa a missão 1 selecionada
   const skipTutorial = () => { markDone('treino'); setDone(doneMissions()); setMission('resgate'); toGarage(); };
   const tutorial = !!cfg?.missionData && cfg.missionData.type === 'tutorial';
@@ -142,7 +141,7 @@ export default function App() {
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-black select-none font-sans touch-none" onPointerDown={() => { if (inGame) Sound.init(); }}>
-      <canvas ref={ref} className={`block ${inGame && !touch && cfg.mode !== 'coop' && cfg.mode !== 'versus' ? 'cursor-none' : ''}`} />
+      <canvas ref={ref} className={`block ${inGame && !touch && cfg.mode !== 'versus' ? 'cursor-none' : ''}`} />
 
       {/* ------------------------------------------------ MENU */}
       {screen === 'menu' && (
@@ -192,11 +191,13 @@ export default function App() {
                   <p className="text-sm text-stone-300 mt-2">
                     {invite ? <>Você foi convidado para a sala <b className="text-amber-200 tracking-widest">{invite}</b>. Escolha seu tanque e entre na missão.</>
                       : mode === 'versus' ? 'Duelo em tela dividida: destrua o tanque rival 5 vezes. Zumbis atrapalham os dois!'
-                      : mode === 'coop' ? 'Os dois tanques no mesmo mapa, cada um na sua metade da tela. Protejam-se: se um cair, volta em 8 s.'
+                      : mode === 'coop' ? 'Os dois tanques na mesma tela, com a câmera entre eles — fiquem perto um do outro. Se um cair, volta em 8 s.'
                       : mode === 'online' ? 'Escolha seu tanque e crie uma sala (ou entre com um código).'
                       : <><b className="text-amber-200">{getMission(mission).icon} {getMission(mission).name}</b> — {getMission(mission).desc}</>}
                   </p>
                 </div>
+                {/* Cooperativo no PC: cada jogador entra com o seu aparelho (teclado ou controle) */}
+                {mode === 'coop' && !touch && <CoopLobby kinds={kinds} setKind={setKind} setActive={setActive} mission={mission} setMission={setMission} onStart={(d) => startLocal(undefined, d)} />}
                 {/* Escolha da missão (no online, quem cria a sala escolhe; quem entra pelo convite recebe a do anfitrião) */}
                 {mode !== 'versus' && !invite && (
                   <div>
@@ -216,8 +217,8 @@ export default function App() {
                     </div>
                   </div>
                 )}
-                <ControlsHelp mode={mode} touch={touch} />
-                <div className="flex flex-wrap gap-3">
+                {!(mode === 'coop' && !touch) && <ControlsHelp mode={mode} touch={touch} />}
+                <div className={`flex flex-wrap gap-3 ${mode === 'coop' && !touch ? 'hidden' : ''}`}>
                   {mode === 'online'
                     ? <button className={green} disabled={!assets} onClick={() => setScreen('lobby')}>{invite ? 'ENTRAR NA SALA ▶' : 'CONTINUAR ▶'}</button>
                     : <button className={green} disabled={!assets || loadingM} onClick={() => startLocal()}>{!assets ? 'CARREGANDO…' : loadingM ? 'BAIXANDO MISSÃO…' : 'INICIAR ▶'}</button>}
@@ -246,8 +247,14 @@ export default function App() {
       {inGame && !end && (
         <div className="absolute top-2 right-2 flex gap-2 z-20">
           {CAN_FS && <button onClick={toggleFs} title="Tela cheia" className="w-12 h-12 rounded-lg bg-gradient-to-b from-stone-700 to-stone-900 border-2 border-stone-400/60 text-white text-xl font-black shadow-lg">{fs ? '🗗' : '⛶'}</button>}
-          <button onClick={toggleMute} title="Som [M]" className="w-12 h-12 rounded-lg bg-gradient-to-b from-stone-700 to-stone-900 border-2 border-stone-400/60 text-white text-xl shadow-lg">{muted ? '🔇' : '🔊'}</button>
+          <button onClick={() => setVolOpen((o) => !o)} title="Volume" className="w-12 h-12 rounded-lg bg-gradient-to-b from-stone-700 to-stone-900 border-2 border-stone-400/60 text-white text-xl shadow-lg">{muted ? '🔇' : '🔊'}</button>
           <button onClick={() => game.current?.togglePause()} title="Pausa [P]" className="w-12 h-12 rounded-lg bg-gradient-to-b from-stone-700 to-stone-900 border-2 border-stone-400/60 text-white text-lg font-black shadow-lg">{paused ? '▶' : 'II'}</button>
+        </div>
+      )}
+      {inGame && !end && !paused && volOpen && (
+        <div className="absolute top-16 right-2 z-40 w-72 p-3 rounded-xl bg-black/90 border-2 border-stone-500/70 shadow-2xl touch-auto">
+          <div className="flex justify-between items-center mb-1"><span className="text-xs font-black tracking-widest text-amber-200">🔊 VOLUME</span><button onClick={() => setVolOpen(false)} className="text-stone-400 text-lg px-2">✕</button></div>
+          <VolumePanel compact onMute={setMuted} />
         </div>
       )}
       {inGame && tutorial && !end && !paused && (
@@ -269,16 +276,17 @@ export default function App() {
         </div>
       )}
       {inGame && paused && !end && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/40 p-4">
-          <div className="text-center p-6 md:p-8 bg-black/85 border-2 border-stone-500 rounded-xl max-w-lg w-full">
+        <div className="absolute inset-0 z-30 overflow-y-auto touch-auto bg-black/40 p-3 md:p-4 flex">
+          <div className="m-auto text-center p-4 md:p-7 bg-black/85 border-2 border-stone-500 rounded-xl max-w-3xl w-full">
             <h2 className="text-3xl text-amber-200 font-black mb-2">PAUSADO</h2>
             {cfg.mode === 'online' && <p className="text-xs text-sky-300 mb-3">No modo online a partida continua rodando para o parceiro.</p>}
-            <div className="mb-4 text-left"><ControlsHelp mode={cfg.mode} touch={touch} /></div>
+            <div className="mb-4 grid md:grid-cols-2 gap-4 text-left">
+              <ControlsHelp mode={cfg.mode} touch={touch} />
+              <div className="rounded-xl border border-stone-700 bg-black/40 p-3"><div className="text-xs font-black tracking-widest text-amber-200 mb-1">🔊 VOLUME</div><VolumePanel compact onMute={setMuted} /></div>
+            </div>
             <div className="flex flex-wrap gap-3 justify-center">
               <button className={green} onClick={() => game.current?.togglePause()}>CONTINUAR</button>
               {CAN_FS && <button className={gray} onClick={toggleFs}>{fs ? '🗗 SAIR DA TELA CHEIA' : '⛶ TELA CHEIA'}</button>}
-              <button className={gray} onClick={toggleMusic}>{music ? '🎵 MÚSICA: LIGADA' : '🎵 MÚSICA: DESLIGADA'}</button>
-              <button className={gray} onClick={() => setRadio(setRadioOn(!radio))}>{radio ? '📻 VOZES: LIGADAS' : '📻 VOZES: DESLIGADAS'}</button>
               {tutorial && <button className={gray} onClick={skipTutorial}>PULAR TREINAMENTO</button>}
               {cfg.mode !== 'online' && <button className={gray} onClick={restart}>REINICIAR</button>}
               <button className={gray} onClick={toMenu}>MENU</button>

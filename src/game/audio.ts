@@ -24,9 +24,13 @@ class SoundFX {
     if (this.ctx) { this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const c = this.ctx = new AC();
-    this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.75;
+    // Volumes separados: efeitos (master) · música · vozes → saída geral (mudo) → compressor
+    this.vol = this.loadVol();
+    this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : 1;
+    this.master = c.createGain(); this.master.gain.value = this.vol.sfx * 0.9;
+    this.voiceBus = c.createGain(); this.voiceBus.gain.value = this.vol.voice * 1.1;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 5; comp.attack.value = 0.003; comp.release.value = 0.25;
-    this.master.connect(comp); comp.connect(c.destination);
+    this.master.connect(this.out); this.voiceBus.connect(this.out); this.out.connect(comp); comp.connect(c.destination);
     const len = c.sampleRate * 2;
     const wb = c.createBuffer(1, len, c.sampleRate), wd = wb.getChannelData(0);
     for (let i = 0; i < len; i++) wd[i] = Math.random() * 2 - 1;
@@ -76,8 +80,20 @@ class SoundFX {
   get ok() { return !!this.ctx && this.ctx.state === 'running' && !this.muted; }
   toggle() {
     this.muted = !this.muted; try { localStorage.setItem('muted', this.muted ? '1' : '0'); } catch {}
-    if (this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.75, this.ctx.currentTime, 0.05);
+    if (this.out) this.out.gain.setTargetAtTime(this.muted ? 0 : 1, this.ctx.currentTime, 0.05);
     return this.muted;
+  }
+  setMuted(m) { if (this.muted !== m) this.toggle(); return this.muted; }
+  // ---------- volumes (0 a 1), guardados no aparelho
+  loadVol() { const d = { sfx: 0.8, music: 0.6, voice: 1 }; try { return { ...d, ...JSON.parse(localStorage.getItem('vol') || '{}') }; } catch { return d; } }
+  getVol() { return this.vol || this.loadVol(); }
+  setVol(kind, v) {
+    this.vol = { ...this.getVol(), [kind]: Math.max(0, Math.min(1, v)) }; try { localStorage.setItem('vol', JSON.stringify(this.vol)); } catch { /* */ }
+    if (!this.ctx) return this.vol; const t = this.ctx.currentTime;
+    if (kind === 'sfx') this.master.gain.setTargetAtTime(this.vol.sfx * 0.9, t, 0.05);
+    if (kind === 'voice') this.voiceBus.gain.setTargetAtTime(this.vol.voice * 1.1, t, 0.05);
+    if (kind === 'music' && this.mus) this.mus.bus.gain.setTargetAtTime(this.mus.on ? this.vol.music : 0, t, 0.05);
+    return this.vol;
   }
   setPaused(p) { if (!this.ctx) return; p ? this.ctx.suspend() : this.ctx.resume(); }
   setEngineActive(on) { this.engineOn = on; if (this.engine) this.engine.out.gain.setTargetAtTime(on ? 0.3 : 0, this.ctx.currentTime, 0.3); if (!on && this.ctx) { this.loopVol('motor', 0, 0.3); this.loopVol('esteira', 0, 0.3); this.loopVol('metralhadora', 0, 0.05); this.mgOn = false; this.moving = false; } }
@@ -260,10 +276,10 @@ class SoundFX {
   // ---------- música de fundo (gerada aqui mesmo: bumbo, caixa militar, baixo, acordes e arpejo)
   // style: { bpm, dark } — missões noturnas são mais lentas e sem melodia
   get musicOn() { try { return localStorage.getItem('music') !== '0'; } catch { return true; } }
-  setMusic(on) { try { localStorage.setItem('music', on ? '1' : '0'); } catch { /* */ } if (this.mus) this.mus.on = on; if (this.mus && this.ctx) this.mus.bus.gain.setTargetAtTime(on ? 0.5 : 0, this.ctx.currentTime, 0.3); return on; }
+  setMusic(on) { try { localStorage.setItem('music', on ? '1' : '0'); } catch { /* */ } if (this.mus) this.mus.on = on; if (this.mus && this.ctx) this.mus.bus.gain.setTargetAtTime(on ? this.getVol().music : 0, this.ctx.currentTime, 0.3); return on; }
   musicStart(style = {}) {
     if (!this.ctx) return; this.musicStop(true);
-    const c = this.ctx, bus = c.createGain(); bus.gain.value = 0; bus.gain.setTargetAtTime(this.musicOn ? 0.5 : 0, c.currentTime, 1.5); bus.connect(this.master);
+    const c = this.ctx, bus = c.createGain(); bus.gain.value = 0; bus.gain.setTargetAtTime(this.musicOn ? this.getVol().music : 0, c.currentTime, 1.5); bus.connect(this.out);
     this.mus = { bus, step: 0, next: c.currentTime + 0.2, bpm: style.bpm || 104, dark: !!style.dark, on: this.musicOn, timer: setInterval(() => this.musicTick(), 60) };
   }
   musicStop(now = false) {
