@@ -10,6 +10,7 @@ import Garage from './components/Garage';
 import ControlsHelp from './components/ControlsHelp';
 import OnlineLobby, { type OnlineStart } from './components/OnlineLobby';
 import TouchControls from './components/TouchControls';
+import Landing from './landing/Landing';
 
 type Mode = 'solo' | 'coop' | 'versus' | 'online';
 type Screen = 'menu' | 'garage' | 'lobby' | 'game';
@@ -40,11 +41,17 @@ export default function App() {
   const [end, setEnd] = useState<any>(null);
   const [muted, setMuted] = useState(() => LS.get('muted') === '1');
   const [invite, setInvite] = useState<string | null>(urlRoom);
+  const [view, setView] = useState<'landing' | 'game'>(() => (urlRoom || location.hash === '#jogar' ? 'game' : 'landing'));
   const touch = useMemo(() => isTouchDevice(), []);
   const [portrait, setPortrait] = useState(() => innerHeight > innerWidth);
 
   useEffect(() => { loadAssets().then(setAssets).catch(() => setError(true)); }, []);
   useEffect(() => { const f = () => setPortrait(innerHeight > innerWidth); addEventListener('resize', f); return () => removeEventListener('resize', f); }, []);
+  // Botão "voltar" do navegador: sai do menu do jogo e retorna à landing (nunca no meio de uma partida)
+  useEffect(() => {
+    const f = () => { if (location.hash !== '#jogar' && screen !== 'game') setView('landing'); else if (location.hash === '#jogar') setView('game'); };
+    addEventListener('popstate', f); return () => removeEventListener('popstate', f);
+  }, [screen]);
 
   useEffect(() => {
     if (screen !== 'game' || !cfg || !ref.current || !assets) return;
@@ -65,12 +72,22 @@ export default function App() {
   const clearUrl = () => { try { const u = new URL(location.href); if (u.searchParams.has('sala')) { u.searchParams.delete('sala'); history.replaceState(null, '', u.toString()); } } catch { /* */ } };
   const toMenu = () => { cfg?.net?.close(); setCfg(null); setEnd(null); setPaused(false); Sound.setPaused(false); Sound.setEngineActive(false); setInvite(null); clearUrl(); setScreen('menu'); };
   const toGarage = () => { cfg?.net?.close(); setCfg(null); setEnd(null); setPaused(false); Sound.setEngineActive(false); setScreen('garage'); };
+  // Landing → jogo (com modo opcional já selecionado)
+  const playFromLanding = (m?: string) => {
+    if (location.hash !== '#jogar') history.pushState(null, '', '#jogar');
+    setView('game'); scrollTo(0, 0);
+    if (m === 'solo') { try { const t = LS.get('tank'); if (t) setKinds((k) => [t, k[1]]); } catch { /* */ } }
+    if (m) { setMode(m as Mode); setActive(0); setScreen('garage'); } else setScreen('menu');
+  };
+  const toLanding = () => { toMenu(); history.pushState(null, '', location.pathname + location.search); setView('landing'); };
   const restart = () => { Sound.init(); setEnd(null); setPaused(false); setGameKey((k) => k + 1); };
   const toggleMute = () => setMuted(Sound.toggle());
   const two = mode === 'coop' || mode === 'versus';
   const modeInfo = MODES.find((m) => m.id === mode)!;
   const inGame = screen === 'game' && !!cfg;
   const split = inGame && (cfg.mode === 'coop' || cfg.mode === 'versus');
+
+  if (view === 'landing') return <Landing onPlay={playFromLanding} />;
 
   const bg = { backgroundImage: `linear-gradient(90deg, rgba(5,8,3,.95) 0%, rgba(5,8,3,.75) 55%, rgba(5,8,3,.45) 100%), url(${splashUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' };
 
@@ -83,8 +100,9 @@ export default function App() {
         <div className="absolute inset-0 overflow-y-auto touch-auto" style={bg}>
           <div className="min-h-full flex items-center p-5 md:p-12">
             <div className="w-full max-w-5xl text-stone-200">
+              <button onClick={toLanding} className="text-xs text-stone-400 underline mb-3">← conheça o jogo</button>
               <div className="text-lime-400 text-xs md:text-sm tracking-[0.5em] font-bold">TANK TACTICAL</div>
-              <h1 className="text-4xl md:text-6xl font-black text-amber-200 leading-none my-3 drop-shadow-[0_3px_0_rgba(0,0,0,.8)]">OPERAÇÃO<br />RESGATE</h1>
+              <h1 className="text-4xl md:text-6xl text-amber-200 leading-none my-3 drop-shadow-[0_3px_0_rgba(0,0,0,.8)]" style={{ fontFamily: "'Black Ops One', Impact, sans-serif" }}>OPERAÇÃO<br />RESGATE</h1>
               <p className="text-sm md:text-base text-stone-300 mb-6 max-w-xl">10 tanques lendários, hordas de zumbis e um esquadrão para resgatar. Jogue sozinho, com um amigo no mesmo aparelho, em duelo de tela dividida ou online pelo link.</p>
               <div className="grid sm:grid-cols-2 gap-3 max-w-3xl">
                 {MODES.map((m) => (

@@ -27,7 +27,7 @@ const TAC_DEF = () => ({ KeyQ: { name: 'FOGUETES', n: 0, cd: 0, max: 2.5 }, KeyE
 export const PCOL = ['#ffd84a', '#6fd3ff'];
 export const VERSUS_FRAGS = 5;
 const ZTYPES = ['walker', 'runner', 'brute', 'spitter'], ZSTAT = { walker: [40, 39, 14], runner: [25, 84, 12], brute: [180, 29, 22], spitter: [35, 36, 13] };
-const QUALITY = { dpr: [0.85, 1.0, 1.25], parts: [240, 420, 650] };
+const QUALITY = { dpr: [0.85, 1.15, 1.5], parts: [300, 550, 900] };
 const newTank = (x, y, a) => ({ x, y, a, ta: a, v: 0, turnVel: 0, turretVel: 0, hp: 100, shield: 100, recoil: 0, cannonCd: 0, mgFire: 20, mgCooling: 0, mgT: 0, tread: 0, tp: 0, hit: 0, eq: 14, pod: false });
 
 export class Game {
@@ -58,7 +58,7 @@ export class Game {
       this.locals = [0, 1];
     }
     this.remoteCmd = null; this.remoteTac = []; this.tacQ = []; this.sendT = 0; this.evOut = []; this.snapN = 0;
-    this.qMax = this.touch ? 1 : 2; this.q = 1; this.frameEMA = 16; this.perfT = 0;
+    this.qMax = this.touch ? 1 : 2; this.q = (this.touch || this.locals.length > 1) ? 1 : 2; this.frameEMA = 16; this.perfT = 0;
     this.paused = false; this.over = false; this.raf = 0;
     this.onRs = () => this.resize(); addEventListener('resize', this.onRs);
     this.resize(); this.reset();
@@ -118,8 +118,8 @@ export class Game {
     this.ground.setup(this.nests, this.extract); this._fr = 0;
     // ---- cenário (determinístico pela semente)
     const blocked = (x, y, m = 0) => this.nests.some((n) => dist(n, { x, y }) < 180 + m) || dist(this.extract, { x, y }) < 240 || starts.some(([sx, sy]) => dist({ x: sx, y: sy }, { x, y }) < 160) || dist({ x: 1250, y: 1150 }, { x, y }) < 150;
-    for (let i = 0; i < 390 && this.props.length < 230; i++) { const x = rnd(0, W), y = rnd(0, W); if (roadDist(x, y) < 125 || blocked(x, y)) continue; this.props.push({ type: 'tree', v: (RNG() * 4) | 0, x, y, r: 22, s: rnd(0.75, 1.2), state: 'standing', fallT: 0, fallWorldAngle: 0, thp: 0 }); }
-    for (let i = 0; i < 850; i++) { const x = rnd(-950, W + 950), y = rnd(-950, W + 950); if (x > -40 && x < W + 40 && y > -40 && y < W + 40) continue; this.decor.push({ v: (RNG() * 4) | 0, x, y, s: rnd(0.8, 1.3) }); }
+    for (let i = 0; i < 320 && this.props.length < 170; i++) { const x = rnd(0, W), y = rnd(0, W); if (roadDist(x, y) < 125 || blocked(x, y)) continue; this.props.push({ type: 'tree', v: (RNG() * 4) | 0, x, y, r: 22, s: rnd(0.75, 1.2), state: 'standing', fallT: 0, fallWorldAngle: 0, thp: 0 }); }
+    for (let i = 0; i < 900; i++) { const x = rnd(-700, W + 700), y = rnd(-700, W + 700); if (x > -40 && x < W + 40 && y > -40 && y < W + 40) continue; this.decor.push({ v: (RNG() * 4) | 0, x, y, s: rnd(0.8, 1.3), decor: true }); }
     const DEF = { sand: { i: 0, r: 30, hp: 45, crush: true }, barrel: { i: 1, r: 16, hp: 30, crush: true }, crate: { i: 2, r: 26, hp: 40, crush: true }, barrier: { i: 3, r: 28, hp: 170 }, hog: { i: 4, r: 24, hp: 130 } };
     const addProp = (type, x, y) => { if (x < 60 || y < 60 || x > W - 60 || y > W - 60) return; this.props.push({ type, ...DEF[type], x, y, s: 1, flip: RNG() < 0.5 }); };
     for (let i = 0; i < 46; i++) { const rp = ROAD[(RNG() * ROAD.length) | 0]; const side = RNG() < 0.5 ? -1 : 1, off = side * rnd(140, 240), a = rnd(0, 6.28); const x = rp.x + off * 0.7, y = rp.y - off * 0.7; if (blocked(x, y, -60)) continue; const types = ['sand', 'sand', 'barrel', 'barrel', 'crate', 'barrier', 'hog']; const n = 1 + ((RNG() * 3) | 0); for (let k = 0; k < n; k++) addProp(types[(RNG() * types.length) | 0], x + Math.cos(a + k * 2) * rnd(20, 60), y + Math.sin(a + k * 2) * rnd(20, 60)); }
@@ -129,9 +129,12 @@ export class Game {
     this.pickupList = this.pickups.slice();
     this.props = this.props.filter((p) => this.pickups.every((k) => dist(k, p) > (p.type === 'tree' ? 80 : 95)));
     this.props.forEach((p, id) => { p.id = id; }); this.propList = this.props.slice();
+    // Grade espacial dos objetos estáticos: o render só percorre as células visíveis na tela
+    this.sgrid = new Map();
+    for (const o of [...this.decor, ...this.props]) { const k = this.cellKey(o.x, o.y); let l = this.sgrid.get(k); if (!l) this.sgrid.set(k, (l = [])); l.push(o); }
     this.treeGrid = new Map();
     for (const p of this.props) if (p.type === 'tree') { p.thp = 80 + 40 * p.s; const k = Math.floor(p.x / 200) * 1000 + Math.floor(p.y / 200); if (!this.treeGrid.has(k)) this.treeGrid.set(k, []); this.treeGrid.get(k).push(p); }
-    for (let i = 0; i < 75; i++) this.rocks.push({ x: rnd(0, W), y: rnd(0, W), s: rnd(0.5, 1.5), v: (RNG() * 3) | 0 });
+    for (let i = 0; i < 110; i++) this.rocks.push({ x: rnd(0, W), y: rnd(0, W), s: rnd(0.5, 1.5), v: (RNG() * 3) | 0 });
     RNG = Math.random; // jogabilidade volta a usar aleatório comum
     this.waveT = this.versus ? 20 : 9; this.wave = 0; this.progress = 0; this.fragGoal = VERSUS_FRAGS;
     this.phase = this.versus ? `VERSUS · primeiro a ${VERSUS_FRAGS} abates` : 'Destrua os ninhos';
@@ -140,6 +143,15 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- utilidades
+  cellKey(x, y) { return (Math.floor((x + 1024) / 256) * 100) + Math.floor((y + 1024) / 256); }
+  // Células da grade que intersectam a tela (com margem para árvores altas abaixo da borda)
+  visibleCells() {
+    const c = [this.unIso(-120, -90), this.unIso(this.vw + 120, -90), this.unIso(-120, this.vh + 260), this.unIso(this.vw + 120, this.vh + 260)];
+    const x0 = Math.min(...c.map((p) => p.x)), x1 = Math.max(...c.map((p) => p.x)), y0 = Math.min(...c.map((p) => p.y)), y1 = Math.max(...c.map((p) => p.y));
+    const out = [], i0 = Math.floor((x0 + 1024) / 256), i1 = Math.floor((x1 + 1024) / 256), j0 = Math.floor((y0 + 1024) / 256), j1 = Math.floor((y1 + 1024) / 256);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const l = this.sgrid.get(i * 100 + j); if (l) out.push(l); }
+    return out;
+  }
   iso(x, y, z = 0) { return { x: (x - y) - this.cam.x + this.vw / 2, y: (x + y) / 2 - z - this.cam.y + this.vh / 2 }; }
   unIso(sx, sy) { const X = sx - this.vw / 2 + this.cam.x, Y = (sy - this.vh / 2 + this.cam.y) * 2; return { x: (Y + X) / 2, y: (Y - X) / 2 }; }
   get cam() { return this._cam || this.players[0].cam; }

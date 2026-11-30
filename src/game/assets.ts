@@ -86,7 +86,7 @@ export async function loadAssets() {
   const tile = (img, s) => { const c = mk(s, s); c.getContext('2d').drawImage(img, 0, 0, s, s); return c; };
   const trees = slice(keyOut(treeSheet), 4), props = slice(keyOut(pi), 5), zom = slice(keyOut(zi), 4), sol = slice(keyOut(si), 4);
   return {
-    grass: tile(gi, 1024), dirt: tile(di, 1024),
+    grass: tile(gi, gi.width), dirt: tile(di, di.width),
     trees: trees.map((c, i) => sprite(c, [210, 220, 215, 200][i])),
     props: props.map((c, i) => sprite(c, [66, 50, 72, 58, 62][i])),
     zombies: zom.map((c, i) => sprite(c, [56, 54, 84, 68][i])),

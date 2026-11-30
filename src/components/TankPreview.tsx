@@ -23,10 +23,15 @@ export default function TankPreview({ kind, active = false, still = false, w = 2
       const sweep = still ? 0.35 : Math.round(Math.sin(time * (active ? 0.9 : 0.4)) * 6) / 6 * 0.9;
       g.setTransform(dpr * scale, 0, 0, dpr * scale, (w / 2 + 6) * dpr * (1 - scale), h * 0.66 * dpr * (1 - scale));
       tr.draw(g, { a: hull, ta: hull + sweep, v: 0, tread: 0, tp: 0, recoil: 0, hit: 0, eq: 15 }, w / 2 + 6, h * 0.66, dpr * scale, time);
-      if (!still) raf = requestAnimationFrame(draw); else tr = null;
+      if (!still && visible) raf = requestAnimationFrame(draw); else { running = false; if (still) tr = null; }
     };
-    timer = window.setTimeout(() => { raf = requestAnimationFrame(draw); }, delay);
-    return () => { clearTimeout(timer); cancelAnimationFrame(raf); };
+    // Só anima quando a prévia está visível (economiza CPU/bateria na landing e na garagem)
+    let visible = true, running = false;
+    const startLoop = () => { if (running || !visible) return; running = true; raf = requestAnimationFrame(draw); };
+    const io = 'IntersectionObserver' in window ? new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) startLoop(); else { cancelAnimationFrame(raf); running = false; } }) : null;
+    io?.observe(c);
+    timer = window.setTimeout(startLoop, delay);
+    return () => { clearTimeout(timer); cancelAnimationFrame(raf); io?.disconnect(); };
   }, [kind, active, still, w, h, scale, delay]);
   return <canvas ref={ref} style={{ width: w, height: h }} className="block mx-auto max-w-full" />;
 }

@@ -75,6 +75,7 @@ export class Ground {
   forChunks(x, y, r, fn) {
     const C = this.C, i0 = Math.floor((x - r) / C), i1 = Math.floor((x + r) / C), j0 = Math.floor((y - r) / C), j1 = Math.floor((y + r) / C);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const ch = this.get(i, j); if (ch) fn(ch.g); }
+    this.ver = (this.ver || 0) + 1; // marca o chão como alterado (a camada em cache do render é refeita)
   }
   crater(x, y, r) {
     const R = rng((x * 31 + y * 17) | 0);

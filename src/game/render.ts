@@ -9,12 +9,24 @@ const INIT = { KeyQ: 8, KeyE: 4, KeyR: 6, KeyF: 5, KeyC: 5 };
 const FONT = '"Segoe UI", Roboto, Arial, sans-serif';
 
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
-function panel(g, x, y, w, h, r = 9) {
+function drawPanel(g, x, y, w, h, r) {
   g.save(); rr(g, x + 1, y + 3, w, h, r); g.fillStyle = 'rgba(0,0,0,.35)'; g.fill(); rr(g, x, y, w, h, r);
   const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, 'rgba(38,46,28,.92)'); gr.addColorStop(1, 'rgba(14,18,10,.94)'); g.fillStyle = gr; g.fill(); g.restore();
   g.save(); rr(g, x, y, w, h, r); g.strokeStyle = 'rgba(150,162,104,.55)'; g.lineWidth = 1.5; g.stroke(); rr(g, x + 2.5, y + 2.5, w - 5, h - 5, r - 2); g.strokeStyle = 'rgba(255,255,230,.07)'; g.lineWidth = 1; g.stroke();
   g.fillStyle = 'rgba(120,130,84,.8)'; for (const [bx, by] of [[x + 7, y + 7], [x + w - 7, y + 7], [x + 7, y + h - 7], [x + w - 7, y + h - 7]]) { g.beginPath(); g.arc(bx, by, 1.6, 0, 7); g.fill(); }
   g.restore();
+}
+// Painéis do HUD desenhados uma vez e reaproveitados como imagem (antes: gradientes e caminhos a cada quadro)
+const PANELS = new Map();
+function panel(g, x, y, w, h, r = 9) {
+  w = Math.round(w); h = Math.round(h); const key = w * 4096 + h * 8 + r;
+  let c = PANELS.get(key);
+  if (!c) {
+    const S = 2; c = document.createElement('canvas'); c.width = (w + 4) * S; c.height = (h + 6) * S;
+    const cg = c.getContext('2d'); cg.scale(S, S); drawPanel(cg, 1, 1, w, h, r);
+    PANELS.set(key, c); if (PANELS.size > 80) PANELS.delete(PANELS.keys().next().value);
+  }
+  g.drawImage(c, x - 1, y - 1, w + 4, h + 6);
 }
 function txt(g, s, x, y, size, col = '#e6e3c8', align = 'left', weight = '700') {
   g.font = `${weight} ${size}px ${FONT}`; g.textAlign = align; g.textBaseline = 'alphabetic'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.75)'; g.lineJoin = 'round'; g.strokeText(s, x, y); g.fillStyle = col; g.fillText(s, x, y);
@@ -45,6 +57,28 @@ function makeRockSprite() {
   return c;
 }
 
+// Sprites "assados" na resolução exata da tela (com a sombra projetada embutida):
+// cada árvore/objeto vira UMA cópia de pixels 1:1, sem escala nem transformação por quadro.
+const BAKE = new Map();
+function bakeSprite(key, dpr, sp, scale, flip, shadowAlpha, yOff) {
+  const k = key + '|' + dpr; let e = BAKE.get(k); if (e) return e;
+  const dw = sp.w * scale, dh = sp.h * scale, padR = shadowAlpha ? dh * 0.5 + 4 : 2, padB = shadowAlpha ? dh * 0.2 + 6 : 4;
+  const w = dw + padR + 4, h = dh + padB + Math.abs(yOff) + 4, ox = dw / 2 + 2, oy = dh - yOff + 2;
+  const c = document.createElement('canvas'); c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
+  const g = c.getContext('2d'); g.scale(dpr, dpr); g.imageSmoothingQuality = 'high';
+  if (shadowAlpha) { g.save(); g.globalAlpha = shadowAlpha; g.transform(1, 0, -0.5, -0.2, ox, oy - yOff + 2); if (flip) g.scale(-1, 1); g.drawImage(sp.shadow, -dw / 2, -dh, dw, dh); g.restore(); }
+  g.save(); g.translate(ox, oy); if (flip) g.scale(-1, 1); g.drawImage(sp.img, -dw / 2, -dh, dw, dh); g.restore();
+  e = { c, ox, oy, w: c.width / dpr, h: c.height / dpr }; BAKE.set(k, e);
+  if (BAKE.size > 400) BAKE.delete(BAKE.keys().next().value);
+  return e;
+}
+// Versão pré-escalada (sem sombra) para personagens animados
+function scaledSprite(key, dpr, sp, which) {
+  const k = 'S' + key + which + '|' + dpr; let e = BAKE.get(k); if (e) return e;
+  const c = document.createElement('canvas'); c.width = Math.ceil(sp.w * dpr); c.height = Math.ceil(sp.h * dpr);
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(sp[which], 0, 0, c.width, c.height); BAKE.set(k, c); return c;
+}
+
 export const RenderMethods = {
   // Desenha 1 ou 2 viewports (tela dividida); cada uma com câmera e HUD do seu jogador.
   render() {
@@ -67,6 +101,17 @@ export const RenderMethods = {
     }
     if (this.versus) this.drawVersusBar(g);
     if (this.paused && !this.over) { g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(0, 0, this.fullW, this.fullH); }
+  },
+  // Camada do HUD em cache por viewport: só redesenha quando a assinatura (valores exibidos) muda
+  hudCache(name, sig, w, h, draw) {
+    const C = (this._hud ||= {}), k = name + '_' + Math.round(this.vx) + '_' + Math.round(this.vy), dpr = this.dpr;
+    let e = C[k];
+    if (!e || e.sig !== sig || e.dpr !== dpr || e.w !== w || e.h !== h) {
+      const c = (e && e.c) || document.createElement('canvas'); c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
+      const cg = c.getContext('2d'); cg.setTransform(dpr, 0, 0, dpr, 0, 0); cg.clearRect(0, 0, w, h); draw(cg);
+      e = C[k] = { c, sig, dpr, w, h };
+    }
+    return e.c;
   },
   baseT(g) { g.setTransform(this.dpr, 0, 0, this.dpr, this.vx * this.dpr, this.vy * this.dpr); },
   renderView(g, split) {
@@ -108,15 +153,34 @@ export const RenderMethods = {
     txt(g, `PRIMEIRO A ${this.fragGoal}`, x + w / 2, y + 47, 9, '#c6cba8', 'center');
   },
 
+  // Chão em camada com margem: só é redesenhado (projeção isométrica dos blocos) quando a câmera
+  // sai da margem ou o terreno recebe marcas novas (no máximo ~4x/s). Nos demais quadros: 1 cópia.
   drawGround(g) {
-    const gd = this.ground, C = gd.C, n = gd.n, vw = this.vw, vh = this.vh; this._fr = (this._fr || 0) + 1; let budget = this._fr < 3 ? 40 : 4;
-    const offX = -this.cam.x + vw / 2, offY = -this.cam.y + vh / 2;
+    const gd = this.ground, vw = this.vw, vh = this.vh, dpr = this.dpr, M = 220, cam = this.cam;
+    const C0 = (this._gl ||= {}), key = Math.round(this.vx) + '_' + Math.round(this.vy);
+    let L = C0[key];
+    const moved = L && (Math.abs(cam.x - L.cx) > M - 12 || Math.abs(cam.y - L.cy) > M - 12);
+    const dirty = L && (gd.ver || 0) !== L.ver && this.t - L.t > 0.25;
+    if (!L || L.w !== vw || L.h !== vh || L.dpr !== dpr || moved || dirty || L.pending) {
+      if (!L || L.w !== vw || L.h !== vh || L.dpr !== dpr) { const c = (L && L.c) || document.createElement('canvas'); c.width = Math.ceil((vw + 2 * M) * dpr); c.height = Math.ceil((vh + 2 * M) * dpr); L = C0[key] = { c, w: vw, h: vh, dpr }; }
+      const lg = L.c.getContext('2d'); lg.setTransform(1, 0, 0, 1, 0, 0); lg.fillStyle = '#0d130a'; lg.fillRect(0, 0, L.c.width, L.c.height); lg.setTransform(dpr, 0, 0, dpr, 0, 0);
+      L.pending = !this.paintGround(lg, vw + 2 * M, vh + 2 * M, cam.x - M, cam.y - M);
+      L.cx = cam.x; L.cy = cam.y; L.ver = gd.ver || 0; L.t = this.t;
+    }
+    const dx = Math.round((-M - (cam.x - L.cx)) * dpr) / dpr, dy = Math.round((-M - (cam.y - L.cy)) * dpr) / dpr;
+    g.drawImage(L.c, dx, dy, vw + 2 * M, vh + 2 * M);
+  },
+  // Desenha os blocos do terreno visíveis numa área (w×h) com a câmera deslocada; devolve false se faltou assar blocos
+  paintGround(g, w, h, camX, camY) {
+    const gd = this.ground, C = gd.C, n = gd.n; this._fr = (this._fr || 0) + 1; let budget = this._fr < 3 ? 40 : 4, complete = true;
+    const offX = -camX + this.vw / 2, offY = -camY + this.vh / 2;
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
       const ox = i * C, oy = j * C, x0 = ox - oy - C + offX, x1 = ox - oy + C + offX, y0 = (ox + oy) / 2 + offY, y1 = (ox + oy + 2 * C) / 2 + offY;
-      if (x1 < -4 || x0 > vw + 4 || y1 < -4 || y0 > vh + 4) continue;
-      let ch = gd.get(i, j, false); if (!ch) { if (budget <= 0) continue; budget--; ch = gd.get(i, j, true); }
+      if (x1 < -4 || x0 > w + 4 || y1 < -4 || y0 > h + 4) continue;
+      let ch = gd.get(i, j, false); if (!ch) { if (budget <= 0) { complete = false; continue; } budget--; ch = gd.get(i, j, true); }
       g.save(); g.transform(1, 0.5, -1, 0.5, offX, offY); g.drawImage(ch.c, ox, oy, C + 1.5, C + 1.5); g.restore();
     }
+    return complete;
   },
 
   drawGroundFx(g) {
@@ -160,9 +224,9 @@ export const RenderMethods = {
       if (!p.state || p.state === 'standing') {
         if (!inView(s, dw, dh)) return; const d = p.x + p.y;
         list.push({ d, f: () => {
-          g.save(); g.globalAlpha = 0.3; g.transform(1, 0, -0.5, -0.2, s.x, s.y + 2); g.drawImage(sp.shadow, -dw / 2, -dh, dw, dh); g.restore();
+          const sq = Math.round(p.s * 10) / 10, B = bakeSprite(`T${p.v}_${sq}_${this.q > 0 ? 1 : 0}`, this.dpr, sp, sq, false, this.q > 0 ? 0.3 : 0, -6 * sq);
           const hide = d > t.x + t.y && Math.abs(s.x - ts.x) < dw * 0.38 + 55 && s.y > ts.y - 30 && s.y - dh < ts.y + 20;
-          if (hide) g.globalAlpha = 0.38; g.drawImage(sp.img, s.x - dw / 2, s.y - dh + 6 * p.s, dw, dh); g.globalAlpha = 1;
+          if (hide) g.globalAlpha = 0.38; g.drawImage(B.c, Math.round(s.x - B.ox), Math.round(s.y - B.oy), B.w, B.h); g.globalAlpha = 1;
         } });
         return;
       }
@@ -185,13 +249,14 @@ export const RenderMethods = {
         g.save(); g.globalAlpha = alpha; g.transform(ux, uy, -topX / dh, -topY / dh, bx, by); g.drawImage(sp.img, -dw / 2, -dh, dw, dh); g.restore();
       } });
     };
-    for (const p of this.decor) tree(p);
-    for (const p of this.props) {
-      if (p.type === 'tree') { tree(p); continue; } if (p.hp <= 0) continue;
+    const noShadow = this.q === 0;
+    for (const L of this.visibleCells()) for (const p of L) {
+      if (p.decor || p.type === 'tree') { tree(p); continue; }
+      if (p.hp <= 0) continue;
       const sp = A.props[p.i], s = this.iso(p.x, p.y), dw = sp.w, dh = sp.h; if (!inView(s, dw, dh)) continue;
       list.push({ d: p.x + p.y, f: () => {
-        g.save(); g.globalAlpha = 0.3; g.transform(1, 0, -0.5, -0.2, s.x, s.y + 3); g.drawImage(sp.shadow, -dw / 2, -dh, dw, dh); g.restore();
-        g.save(); g.translate(s.x, s.y + 5); if (p.flip) g.scale(-1, 1); g.drawImage(sp.img, -dw / 2, -dh, dw, dh); g.restore();
+        const B = bakeSprite(`P${p.i}_${p.flip ? 1 : 0}_${noShadow ? 0 : 1}`, this.dpr, sp, 1, p.flip, noShadow ? 0 : 0.3, 5);
+        g.drawImage(B.c, Math.round(s.x - B.ox), Math.round(s.y - B.oy), B.w, B.h);
       } });
     }
     for (const pk of this.pickups) { const s = this.iso(pk.x, pk.y); if (inView(s, 90, 130)) list.push({ d: pk.x + pk.y, f: () => this.drawPickup(g, pk, s) }); }
@@ -237,17 +302,20 @@ export const RenderMethods = {
 
   drawZombie(g, z, s) {
     const sp = this.A.zombies[z.v], w = sp.w, h = sp.h, flip = (Math.cos(z.a) - Math.sin(z.a)) < 0 ? -1 : 1, bob = Math.abs(Math.sin(z.walk)) * (z.type === 'runner' ? 4 : 2.5), lean = Math.sin(z.walk) * 0.05;
-    g.save(); g.globalAlpha = 0.32; g.transform(1, 0, -0.5, -0.2, s.x, s.y + 1); g.scale(flip, 1); g.drawImage(sp.shadow, -w / 2, -h, w, h); g.restore();
-    g.save(); g.translate(s.x, s.y + 3); g.rotate(lean); g.scale(flip, 1); g.drawImage(sp.img, -w / 2, -h - bob, w, h);
-    if (z.flash > 0) { g.globalAlpha = 0.75; g.drawImage(sp.white, -w / 2, -h - bob, w, h); } g.restore();
+    const dpr = this.dpr, img = scaledSprite('Z' + z.v, dpr, sp, 'img');
+    if (this.q > 0) { g.save(); g.globalAlpha = 0.32; g.transform(1, 0, -0.5, -0.2, s.x, s.y + 1); g.scale(flip, 1); g.drawImage(scaledSprite('Z' + z.v, dpr, sp, 'shadow'), -w / 2, -h, w, h); g.restore(); }
+    else { g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(s.x + 3, s.y + 2, w * 0.35, 4, 0, 0, 7); g.fill(); }
+    g.save(); g.translate(s.x, s.y + 3); g.rotate(lean); g.scale(flip, 1); g.drawImage(img, -w / 2, -h - bob, w, h);
+    if (z.flash > 0) { g.globalAlpha = 0.75; g.drawImage(scaledSprite('Z' + z.v, dpr, sp, 'white'), -w / 2, -h - bob, w, h); } g.restore();
     if (z.hp < z.max) { const bw = 26, y = s.y - h - 8; g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(s.x - bw / 2 - 1, y - 1, bw + 2, 5); g.fillStyle = z.hp / z.max > 0.4 ? '#e8c53a' : '#e33'; g.fillRect(s.x - bw / 2, y, bw * z.hp / z.max, 3); }
   },
 
   drawSoldier(g, a, s) {
     const sp = this.A.soldiers[a.v], w = sp.w, h = sp.h, flip = (Math.cos(a.a) - Math.sin(a.a)) < 0 ? -1 : 1, bob = a.freed ? Math.abs(Math.sin(a.walk)) * 2 : 0;
     if (!a.freed) { g.save(); g.translate(s.x, s.y); g.scale(1, 0.5); g.strokeStyle = `rgba(255,216,74,${0.5 + Math.sin(this.t * 5) * 0.4})`; g.lineWidth = 4; g.beginPath(); g.arc(0, 0, 26 + Math.sin(this.t * 5) * 4, 0, 7); g.stroke(); g.restore(); }
-    g.save(); g.globalAlpha = 0.32; g.transform(1, 0, -0.5, -0.2, s.x, s.y + 1); g.scale(flip, 1); g.drawImage(sp.shadow, -w / 2, -h, w, h); g.restore();
-    g.save(); g.translate(s.x, s.y + 3); g.scale(flip, 1); g.drawImage(sp.img, -w / 2, -h - bob, w, h); g.restore();
+    const dpr = this.dpr;
+    if (this.q > 0) { g.save(); g.globalAlpha = 0.32; g.transform(1, 0, -0.5, -0.2, s.x, s.y + 1); g.scale(flip, 1); g.drawImage(scaledSprite('A' + a.v, dpr, sp, 'shadow'), -w / 2, -h, w, h); g.restore(); }
+    g.save(); g.translate(s.x, s.y + 3); g.scale(flip, 1); g.drawImage(scaledSprite('A' + a.v, dpr, sp, 'img'), -w / 2, -h - bob, w, h); g.restore();
     if (!a.freed) txt(g, 'SOS', s.x, s.y - h - 12 + Math.sin(this.t * 6) * 2, 13, '#ffd84a', 'center');
     const bw = 24, y = s.y - h - (a.freed ? 6 : 0); g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(s.x - bw / 2 - 1, y - 1, bw + 2, 5); g.fillStyle = '#6f4'; g.fillRect(s.x - bw / 2, y, bw * a.hp / 60, 3);
   },
@@ -308,7 +376,8 @@ export const RenderMethods = {
     this.baseT(g);
     // ---------- painel esquerdo
     const sc = this.touch ? Math.min(0.72, vw / 900) : Math.min(1, vw / 880);
-    g.save(); g.scale(sc, sc);
+    { const LW = 322 * sc, LH = 190 * sc;
+      const draw = (g) => { g.scale(sc, sc);
     panel(g, 12, 12, 306, 170);
     txt(g, (this.players.length > 1 ? P.name + ' · ' : 'MISSÃO 01 · ') + this.stats.name, 26, 31, 10, this.players.length > 1 ? P.col : '#9fb070'); txt(g, this.versus ? 'VERSUS' : 'OPERAÇÃO RESGATE', 26, 48, 16, '#f0e6b4');
     txt(g, '▶ ' + this.phase, 26, 66, 11, '#ffd84a', 'left', '600');
@@ -321,7 +390,8 @@ export const RenderMethods = {
     g.strokeStyle = 'rgba(150,162,104,.3)'; g.beginPath(); g.moveTo(24, 148); g.lineTo(306, 148); g.stroke();
     if (this.versus) { txt(g, `ABATES ${P.frags}/${this.fragGoal}`, 26, 170, 18, P.col); txt(g, `ONDA ${this.wave}`, 306, 168, 11, '#c6cba8', 'right'); }
     else { txt(g, 'PTS ' + String(this.score).padStart(6, '0'), 26, 170, 18, '#fff'); txt(g, `ABATES ${this.kills}   ONDA ${this.wave}`, 306, 168, 11, '#c6cba8', 'right'); }
-    g.restore();
+      };
+      g.drawImage(this.hudCache('L', `${Math.round(t.hp)}|${Math.round(t.shield)}|${t.mgCooling > 0 ? 'c' + t.mgCooling.toFixed(1) : t.mgFire.toFixed(1)}|${t.cannonCd.toFixed(1)}|${this.score}|${this.kills}|${this.wave}|${this.phase}|${P.frags}|${P.name}|${this.stats.name}|${sc.toFixed(3)}`, LW, LH, draw), 0, 0, LW, LH); }
     // ---------- progresso
     const pw = Math.min(480, vw * 0.38), px = vw / 2 - pw / 2;
     if (!this.versus) {
@@ -335,7 +405,8 @@ export const RenderMethods = {
     const keys = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyC'], bw = 92, gap = 10, tw = keys.length * bw + 4 * gap, mmW = split ? Math.min(112, vw * 0.17) + 40 : 0, bsc = Math.min(1, vw / 720, (vw - mmW * 2 - 10) / tw);
     const LBL = { kb1: ['1', '2', '3', '4', '5'], kb2: ['6', '7', '8', '9', '0'] }[P.ctrl];
     if (!this.touch) {
-    g.save(); g.translate(vw / 2, vh - 14); g.scale(bsc, bsc); g.translate(-tw / 2, -92);
+      const BW = tw * bsc + 4, BH = 92 * bsc + 4;
+      const draw = (g) => { g.translate(1, 1); g.scale(bsc, bsc);
     keys.forEach((k, i) => {
       const s = this.tac[k], x = i * (bw + gap), empty = s.n <= 0, rdy = !empty && s.cd <= 0;
       panel(g, x, 0, bw, 88, 10); if (rdy) { g.save(); rr(g, x, 0, bw, 88, 10); g.strokeStyle = 'rgba(140,220,255,.85)'; g.lineWidth = 2.5; g.stroke(); g.restore(); }
@@ -347,12 +418,18 @@ export const RenderMethods = {
       if (s.cd > 0 && !empty) { g.save(); rr(g, x + 2, 2, bw - 4, 84, 9); g.clip(); g.fillStyle = 'rgba(0,0,0,.62)'; g.beginPath(); g.moveTo(x + bw / 2, 44); g.arc(x + bw / 2, 44, 80, -Math.PI / 2, -Math.PI / 2 + (s.cd / s.max) * 6.2832); g.closePath(); g.fill(); g.restore(); txt(g, s.cd.toFixed(1), x + bw / 2 + 4, 36, 16, '#fff', 'center'); }
       if (empty) txt(g, k === 'KeyQ' && !this.tank.pod ? 'ACHE NO MAPA' : 'VAZIO', x + bw / 2, k === 'KeyQ' ? 49 : 38, k === 'KeyQ' ? 9.5 : 11, k === 'KeyQ' ? '#ffcf80' : '#ff7a6a', 'center');
     });
-    g.restore();
+      };
+      g.drawImage(this.hudCache('T', keys.map((k) => { const q = this.tac[k]; return q.n + ':' + Math.ceil(q.cd * 10); }).join(',') + '|' + (this.tank.pod ? 1 : 0) + '|' + P.ctrl + '|' + bsc.toFixed(3), BW, BH, draw), vw / 2 - tw * bsc / 2 - 1, vh - 14 - 92 * bsc - 1, BW, BH);
     }
     // ---------- minimapa
     const ms = this.touch ? Math.min(104, vw * 0.2) : split ? Math.min(112, vw * 0.17) : Math.min(150, vw * 0.2), mx = vw - ms - 14, my = this.touch ? 76 : vh - ms - 14, W = this.W || 3200, mp = (o) => [mx + o.x / 3200 * ms, my + o.y / 3200 * ms];
-    panel(g, mx - 6, my - 6, ms + 12, ms + 12, 8); g.save(); g.beginPath(); g.rect(mx, my, ms, ms); g.clip(); g.fillStyle = '#1f2a16'; g.fillRect(mx, my, ms, ms);
-    g.strokeStyle = '#7a6a45'; g.lineWidth = 4; g.beginPath(); ROAD.forEach((p, i) => { const [a, b] = mp(p); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke();
+    panel(g, mx - 6, my - 6, ms + 12, ms + 12, 8); g.save(); g.beginPath(); g.rect(mx, my, ms, ms); g.clip();
+    if (!this._mm || this._mmS !== Math.round(ms)) {
+      const S = 2, c = document.createElement('canvas'); c.width = c.height = Math.round(ms) * S; const cg = c.getContext('2d'); cg.scale(S, S);
+      cg.fillStyle = '#1f2a16'; cg.fillRect(0, 0, ms, ms); cg.strokeStyle = '#7a6a45'; cg.lineWidth = 4; cg.lineJoin = 'round'; cg.beginPath(); ROAD.forEach((p, i) => { const a = p.x / 3200 * ms, b = p.y / 3200 * ms; i ? cg.lineTo(a, b) : cg.moveTo(a, b); }); cg.stroke();
+      this._mm = c; this._mmS = Math.round(ms);
+    }
+    g.drawImage(this._mm, mx, my, ms, ms);
     for (const z of this.zombies) { const [a, b] = mp(z); g.fillStyle = '#ff4a3a'; g.fillRect(a - 1, b - 1, 2.2, 2.2); }
     for (const pk of this.pickups) { const [a, b] = mp(pk); g.fillStyle = pk.type === 'rocket' ? '#ff9a2a' : '#5ac8ff'; g.save(); g.translate(a, b); g.rotate(Math.PI / 4); g.fillRect(-2.6, -2.6, 5.2, 5.2); g.restore(); }
     for (const n of this.nests) if (n.hp > 0) { const [a, b] = mp(n); g.fillStyle = '#d65aff'; g.beginPath(); g.arc(a, b, 4, 0, 7); g.fill(); g.strokeStyle = '#000'; g.lineWidth = 1; g.stroke(); }

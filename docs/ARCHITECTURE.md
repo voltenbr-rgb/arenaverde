@@ -95,13 +95,18 @@ Singleton Web Audio, inicializado com `Sound.init()`. Tudo é sintetizado a part
 
 ## Desempenho (resumo)
 
-| Técnica | Onde |
-|---|---|
-| Cache de casco e torre por direção | tank.ts |
-| Terreno em blocos e marcas gravadas no chão | ground.ts |
-| Grade espacial das árvores; árvores derrubadas removidas | engine.ts |
-| Sprites prontos (pedras, vinheta, fumaça, brilho) | render.ts / assets.ts |
-| Sem efeitos de sombra desfocada no HUD; resolução até 1,5x; partículas ≤ 900 | render.ts / engine.ts |
+| Técnica | Onde | Ganho medido* |
+|---|---|---|
+| **Chão em camada com margem**: só é reprojetado quando a câmera sai da margem ou o terreno recebe marcas novas (no máximo cerca de 4 vezes por segundo); nos outros quadros é uma cópia simples da camada | render.ts `drawGround` / `paintGround` | 58 → 1,8 ms |
+| **Sprites prontos na escala da tela**: árvore e objeto com sombra embutida viram uma única cópia de pixels; zumbis e soldados usam imagens pré-escaladas | render.ts `bakeSprite` / `scaledSprite` | mundo 106 → 13 ms |
+| **Grade espacial**: o desenho só percorre as células de 256 unidades visíveis na tela | engine.ts `sgrid`, `visibleCells` | 190 de 695 objetos por quadro |
+| **HUD em cache**: o painel e a barra tática só são redesenhados quando um valor exibido muda; painéis e fundo do minimapa ficam guardados como imagem | render.ts `hudCache`, `panel` | 12,5 → 2,3 ms |
+| **Menos árvores**: 170 no mapa e cerca de 430 decorativas fora dele (antes 330 e 1.900) | engine.ts `reset` | — |
+| **Arquivos menores**: texturas de 768 px e folhas de sprites pela metade da resolução | src/assets | 3,5 MB → 0,9 MB |
+| Cache de casco e torre por direção, árvores derrubadas removidas, partículas limitadas por nível de qualidade e qualidade adaptativa | tank.ts / engine.ts | — |
+| Prévias 3D da landing e da garagem pausam quando estão fora da tela | TankPreview.tsx | — |
+
+\* Medido sem navegador, com renderização na CPU (node-canvas), num quadro de combate a 1280×720. No total, o desenho ficou cerca de 4,4 vezes mais rápido (200 → 45 ms). No navegador, com GPU, os tempos absolutos são bem menores, mas as proporções se mantêm.
 
 ## Multijogador
 

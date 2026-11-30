@@ -26,6 +26,24 @@ O projeto foi pensado para ser hospedado de forma estática no **Cloudflare Page
 | **HUD** | Blindagem e escudo, metralhadora, canhão, progresso da fase, barra tática com recargas, minimapa, seta para o objetivo e avisos na tela. |
 | **Dados** | `GameStateAPI` com eventos e um resumo da partida em JSON. Funciona offline (localStorage) e passa a enviar ao servidor quando `VITE_API_URL` estiver definida. |
 
+## 🌐 Landing page
+
+O link principal abre a **página de apresentação**. Ela tem estas seções:
+
+- topo com uma cena de ação real do jogo;
+- números do jogo;
+- galeria de gameplay com visualização ampliada;
+- os 4 modos, cada um com botão que já abre o modo escolhido;
+- garagem interativa com os 10 tanques, usando o mesmo renderizador 3D do jogo;
+- arsenal e mundo destrutível;
+- celular e PC;
+- online em 3 passos;
+- perguntas frequentes e chamada final.
+
+O botão **JOGAR** leva ao menu do jogo no mesmo endereço (`#jogar`). Links de convite (`?sala=CÓDIGO`) pulam a landing e vão direto para a sala.
+
+As capturas em `src/assets/landing/` foram renderizadas pelo próprio motor, sem navegador (node-canvas). Para atualizá-las depois de mudar o visual, rode de novo uma cena do motor e salve em JPEG com 1280 px de largura.
+
 ## 🎮 Controles
 
 **Online:** no menu, escolha **ONLINE** → **CRIAR SALA** e envie o link (copiar, compartilhar ou WhatsApp). Quem abre o link (`?sala=CÓDIGO`) escolhe o tanque e entra direto, no PC ou no celular.
@@ -82,6 +100,8 @@ Detalhes, domínio próprio e o workflow alternativo pelo GitHub Actions estão 
     │   ├── App.tsx                 # telas: menu/garagem, pausa, fim de jogo, botões de som e pausa
     │   ├── index.css               # Tailwind
     │   ├── vite-env.d.ts           # tipos das variáveis VITE_*
+    │   ├── landing/
+    │   │   └── Landing.tsx         # página de apresentação (hero, galeria, modos, garagem 3D, arsenal, FAQ)
     │   ├── components/
     │   │   ├── TankPreview.tsx     # prévia animada ou miniatura do tanque (usa o renderizador do jogo)
     │   │   ├── Garage.tsx          # garagem (abas J1/J2 nos modos de 2 jogadores)
@@ -89,6 +109,7 @@ Detalhes, domínio próprio e o workflow alternativo pelo GitHub Actions estão 
     │   │   ├── TouchControls.tsx   # joysticks e botões de toque (1 ou 2 jogadores)
     │   │   └── ControlsHelp.tsx    # ajuda de controles por modo e aparelho
     │   ├── assets/                 # arte 2D (terreno, árvores, objetos, zumbis, soldados, tela inicial)
+    │   │   └── landing/            # capturas REAIS do jogo usadas na landing page
     │   └── game/                   # ===== MOTOR (independente do React) =====
     │       ├── engine.ts           # classe Game: jogadores, modos, loop, física, IA, armas, missão, rede
     │       ├── input.ts            # entrada unificada: teclado/mouse, 2 layouts, gamepad, toque, rede
