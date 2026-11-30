@@ -135,7 +135,7 @@ export class Game {
     this.starts = starts;
     for (const p of this.players) {
       const [x, y, a] = starts[p.i]; p.t = newTank(x, y, a); p.tac = TAC_DEF(); p.salvo = null; p.alive = true; p.respawnT = 0; p.frags = 0; p.toast = null; p.gone = false;
-      p.cam = this.shared && p.i > 0 ? this.players[0].cam : { x: x - y, y: (x + y) / 2 }; p.aimW = { x: x + Math.cos(a) * 300, y: y + Math.sin(a) * 300 }; p.aimAng = a; p.manualT = 0; p.atT = 0; p.target = null; p.tgt = null;
+      p.cam = this.shared && p.i > 0 ? this.players[0].cam : { x: x - y, y: (x + y) / 2 }; p.aimW = { x: x + Math.cos(a) * 300, y: y + Math.sin(a) * 300 }; p.aimRel = 0; p.aimDist = 420; p.mmv = this.input.mouse.mv; p.lock = null; p.lockT = 0; p.aimAng = a; p.manualT = 0; p.atT = 0; p.target = null; p.tgt = null;
     }
     const MV = this.versus ? { type: 'versus' } : M; // no versus: só o mapa, sem objetivos
     this.convoy = []; this.base = null;
@@ -223,11 +223,23 @@ export class Game {
     }
     p.fw = fw; p.tr = tr;
     const ahead = (ang, d = 420) => ({ x: t.x + Math.cos(ang) * d, y: t.y + Math.sin(ang) * d });
-    if (c.aimMode === 'screen') { const v = this.getViews().find((vv) => vv.p === p) || { w: this.fullW, h: this.fullH }; const ow = this.vw, oh = this.vh, oc = this._cam; this.vw = v.w; this.vh = v.h; this._cam = p.cam; p.aimW = this.unIso(c.sx, c.sy); this.vw = ow; this.vh = oh; this._cam = oc; p.manualT = 0; }
+    // PC/controle: a torre só gira quando o jogador mira (mouse mexendo ou analógico direito).
+    // Celular: mira automática no alvo mais próximo (como antes).
+    if (c.aimMode === 'screen') {
+      if (c.mmv !== p.mmv) { // o mouse se mexeu: nova direção
+        p.mmv = c.mmv;
+        const v = this.getViews().find((vv) => vv.p === p) || { w: this.fullW, h: this.fullH }; const ow = this.vw, oh = this.vh, oc = this._cam; this.vw = v.w; this.vh = v.h; this._cam = p.cam; const W = this.unIso(c.sx, c.sy); this.vw = ow; this.vh = oh; this._cam = oc;
+        p.aimAng = Math.atan2(W.y - t.y, W.x - t.x); p.aimDist = clamp(Math.hypot(W.x - t.x, W.y - t.y), 140, 900);
+      }
+      p.aimW = ahead(p.aimAng, p.aimDist || 420); p.aimRel = angDiff(t.a, p.aimAng); p.manualT = 0;
+    }
     else if (c.aimMode === 'world') { p.aimW = { x: c.wx, y: c.wy }; }
-    else if (c.aimMode === 'dir') { const ang = Math.atan2((2 * c.dy - c.dx) / 2, (2 * c.dy + c.dx) / 2); p.aimAng = ang; p.aimW = ahead(ang); p.manualT = 1.2; }
+    else if (c.aimMode === 'dir') { const ang = Math.atan2((2 * c.dy - c.dx) / 2, (2 * c.dy + c.dx) / 2); p.aimAng = ang; p.aimRel = angDiff(t.a, ang); p.aimW = ahead(ang); p.manualT = 1.2; }
     else if (c.aimMode === 'rot') { p.aimAng = (p.manualT > 0 ? p.aimAng : t.ta) + c.rot * p.stats.traverse * 1.2 * dt; p.aimW = ahead(p.aimAng); p.manualT = 2.5; }
-    else { // mira automática: alvo mais próximo (zumbi, ninho ou tanque rival)
+    else if (p.ctrl === 'none' || p.ctrl === 'kbm') { // controle solto: a torre fica parada em relação ao casco
+      p.aimAng = t.a + (p.aimRel || 0); p.aimW = ahead(p.aimAng, p.aimDist || 420);
+    }
+    else { // celular/teclado sem mouse: mira automática no alvo mais próximo (zumbi, ninho ou tanque rival)
       if (p.manualT > 0) { p.manualT -= dt; p.aimW = ahead(p.aimAng); }
       else {
         p.atT -= dt; if (p.atT <= 0) { p.atT = 0.2; p.target = this.autoTarget(p); }
@@ -246,7 +258,7 @@ export class Game {
   // ---------------------------------------------------------------- táticos
   useTactical(code) {
     if (this.over) return; const p = this.cur, s = this.tac[code]; if (!p.alive || !s || s.n <= 0 || s.cd > 0) return;
-    s.n--; s.cd = s.max; const t = this.tank, m = p.aimW;
+    s.n--; s.cd = s.max; const t = this.tank, L = p.lock && (p.lock.t || p.lock), m = L ? { x: L.x, y: L.y } : p.aimW; // teleguiados vão no alvo travado
     ({ KeyQ: () => {}, KeyE: () => Sound.smoke(), KeyR: () => Sound.missile(), KeyF: () => Sound.mine(), KeyC: () => Sound.mortar() })[code]();
     this.e({ k: 'l', p: p.i, w: code });
     if (code === 'KeyQ') p.salvo = { left: 6, t: 0, tx: m.x, ty: m.y };
@@ -255,7 +267,7 @@ export class Game {
       this.grenades.push({ sx: mp.x, sy: mp.y, x: t.x + Math.cos(a) * 110, y: t.y + Math.sin(a) * 110, t: -i * 0.05, T: 0.5 });
       if (i < 2) this.launchFx(mp, 48, t.ta, 3);
     }
-    if (code === 'KeyR') { const mp = this.mountPos(...this.mounts.missile); this.missiles.push({ x: mp.x, y: mp.y, a: t.ta, v: 240, tx: m.x, ty: m.y, life: 4, o: p.i }); this.launchFx(mp, 40, t.ta, 6); }
+    if (code === 'KeyR') { const mp = this.mountPos(...this.mounts.missile); this.missiles.push({ x: mp.x, y: mp.y, a: t.ta, v: 240, tx: m.x, ty: m.y, life: 4, o: p.i, tgt: p.lock || null }); this.launchFx(mp, 40, t.ta, 6); }
     if (code === 'KeyF') this.mines.push({ x: t.x - Math.cos(t.a) * 60, y: t.y - Math.sin(t.a) * 60, arm: 1, o: p.i });
     if (code === 'KeyC') { const d = Math.min(900, Math.hypot(m.x - t.x, m.y - t.y)), a = Math.atan2(m.y - t.y, m.x - t.x), mp = this.mountPos(...this.mounts.mortar); this.mortars.push({ sx: mp.x, sy: mp.y, x: t.x + Math.cos(a) * d, y: t.y + Math.sin(a) * d, t: 0, T: 1.8, o: p.i }); this.parts.push({ x: mp.x, y: mp.y, z: 62, vx: 0, vy: 0, vz: 0, life: 0.1, max: 0.1, k: 'flash', R: 34 }); for (let i = 0; i < 6; i++) this.parts.push({ x: mp.x, y: mp.y, z: 60, vx: rnd(-15, 15), vy: rnd(-15, 15), vz: rnd(40, 90), life: 1.4, max: 1.4, k: 'smoke', s: rnd(9, 14) }); }
   }
@@ -415,6 +427,8 @@ export class Game {
 
   // Física, armas e coleta de um jogador (aliases this.tank/this.tac já apontam para ele)
   updatePlayer(p, c, dt) {
+    p.lockT = (p.lockT || 0) - dt; if (p.lockT <= 0) { p.lockT = 0.25; p.lock = this.autoTarget(p); }
+    if (p.lock && ((p.lock.hp !== undefined && p.lock.hp <= 0) || (p.lock.t && !p.lock.alive))) p.lock = null;
     const t = p.t, st = p.stats, ak = st.accel / 1.75 * FEEL.accel, fw = p.fw, tr = p.tr;
     const speedTarget = fw * (fw > 0 ? st.speed : st.reverse) * FEEL.speed;
     const changingDirection = Math.abs(t.v) > 8 && fw !== 0 && Math.sign(t.v) !== Math.sign(fw);
@@ -514,7 +528,7 @@ export class Game {
       if (!b.ally && b.life > 0) this.treesNear(b.x, b.y, 18, (p) => { if (b.life <= 0) return; b.life = 0; p.thp -= 9; Sound.woodHit(); this.parts.push({ x: b.x, y: b.y, z: rnd(15, 40), vx: rnd(-50, 50), vy: rnd(-50, 50), vz: rnd(30, 80), life: 0.6, max: 0.6, k: 'debris' }); if (p.thp <= 0) this.fellTree(p, b.a); });
     }
     for (const s of this.shells) { s.x += Math.cos(s.a) * s.v * dt; s.y += Math.sin(s.a) * s.v * dt; s.life -= dt; const hit = s.life <= 0 || hitZ(s, 6, 0) || hitTank(s, 38, s.o) || this.nests.some((n) => n.hp > 0 && dist(n, s) < n.r) || this.props.some((p) => (p.hp > 0 || p.solid) && Math.abs(p.x - s.x) < 70 && dist(p, s) < p.r) || this.treeHit(s.x, s.y, 22); if (hit) { s.life = -1; this.explode(s.x, s.y, 120, 120, true, s.o); } }
-    for (const m of this.missiles) { const ta = Math.atan2(m.ty - m.y, m.tx - m.x); m.a = angLerp(m.a, ta, Math.min(1, dt * 4.5)); m.v = Math.min(680, m.v + dt * 560); m.x += Math.cos(m.a) * m.v * dt; m.y += Math.sin(m.a) * m.v * dt; m.life -= dt; this.parts.push({ x: m.x, y: m.y, z: 26, vx: rnd(-10, 10), vy: rnd(-10, 10), vz: 8, life: 1, max: 1, k: 'smoke', s: 8 }); if (m.life <= 0 || Math.hypot(m.tx - m.x, m.ty - m.y) < 20 || hitZ(m, 8, 0) || hitTank(m, 36, m.o)) { m.life = -1; this.explode(m.x, m.y, 130, 260, true, m.o); } }
+    for (const m of this.missiles) { if (m.tgt) { const o = m.tgt.t || m.tgt; if ((m.tgt.hp === undefined || m.tgt.hp > 0) && !(m.tgt.t && !m.tgt.alive)) { m.tx = o.x; m.ty = o.y; } else m.tgt = null; } const ta = Math.atan2(m.ty - m.y, m.tx - m.x); m.a = angLerp(m.a, ta, Math.min(1, dt * 4.5)); m.v = Math.min(680, m.v + dt * 560); m.x += Math.cos(m.a) * m.v * dt; m.y += Math.sin(m.a) * m.v * dt; m.life -= dt; this.parts.push({ x: m.x, y: m.y, z: 26, vx: rnd(-10, 10), vy: rnd(-10, 10), vz: 8, life: 1, max: 1, k: 'smoke', s: 8 }); if (m.life <= 0 || Math.hypot(m.tx - m.x, m.ty - m.y) < 20 || hitZ(m, 8, 0) || hitTank(m, 36, m.o)) { m.life = -1; this.explode(m.x, m.y, 130, 260, true, m.o); } }
     for (const r of this.rockets) { const ta = Math.atan2(r.ty - r.y, r.tx - r.x); r.a = angLerp(r.a, ta, Math.min(1, dt * 3)); r.v = Math.min(950, r.v + dt * 900); r.x += Math.cos(r.a) * r.v * dt; r.y += Math.sin(r.a) * r.v * dt; r.life -= dt; if (Math.random() < 0.7) this.parts.push({ x: r.x, y: r.y, z: 28, vx: rnd(-8, 8), vy: rnd(-8, 8), vz: 6, life: 0.8, max: 0.8, k: 'smoke', s: 6 }); if (r.life <= 0 || Math.hypot(r.tx - r.x, r.ty - r.y) < 22 || hitZ(r, 8, 0) || hitTank(r, 34, r.o)) { r.life = -1; this.explode(r.x, r.y, 95, 130, false, r.o); } }
     for (const mo of this.mortars) { mo.t += dt; if (mo.t >= mo.T) { mo.done = true; this.explode(mo.x, mo.y, 190, 200, true, mo.o); } }
     for (const mi of this.mines) { mi.arm -= dt; if (mi.arm <= 0 && (this.zombies.some((z) => dist(z, mi) < 30) || hitTank(mi, 38, mi.o))) { mi.done = true; this.explode(mi.x, mi.y, 140, 220, true, mi.o); } }

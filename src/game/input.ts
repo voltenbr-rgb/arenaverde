@@ -35,7 +35,7 @@ const DEAD = 0.22;
 
 export class Input {
   constructor(canvas) {
-    this.c = canvas; this.keys = {}; this.mouse = { sx: 0, sy: 0, l: false, r: false, moved: false };
+    this.c = canvas; this.keys = {}; this.mouse = { sx: 0, sy: 0, l: false, r: false, moved: false, mv: 0 };
     this.pressed = []; this.padPrev = {}; this.pads = []; this.raw = [];
     this.onKey = null; // callback para teclas de sistema (pausa/som)
   }
@@ -48,7 +48,7 @@ export class Input {
         if (e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'Enter') e.preventDefault();
       },
       ku: (e) => { this.keys[e.code] = false; },
-      mm: (e) => { const r = this.c.getBoundingClientRect(); this.mouse.sx = e.clientX - r.left; this.mouse.sy = e.clientY - r.top; this.mouse.moved = true; },
+      mm: (e) => { const r = this.c.getBoundingClientRect(); this.mouse.sx = e.clientX - r.left; this.mouse.sy = e.clientY - r.top; this.mouse.moved = true; this.mouse.mv++; },
       md: (e) => { if (e.button === 0) this.mouse.l = true; if (e.button === 2) this.mouse.r = true; },
       mu: (e) => { if (e.button === 0) this.mouse.l = false; if (e.button === 2) this.mouse.r = false; },
       cm: (e) => e.preventDefault(),
@@ -96,7 +96,7 @@ export class Input {
       const rot = (this.any(L.rotR) ? 1 : 0) - (this.any(L.rotL) ? 1 : 0);
       if (rot) { c.aimMode = 'rot'; c.rot = rot; }
       for (const code of this.pressed) if (L.tac[code]) c.tac.push(L.tac[code]);
-      if (ctrl === 'kbm') { c.aimMode = 'screen'; c.sx = this.mouse.sx; c.sy = this.mouse.sy; c.fireL = this.mouse.r || this.keys.Space; c.fireR = this.mouse.l || this.keys.ShiftLeft; } // mouse: esquerdo = metralhadora, direito = canhão
+      if (ctrl === 'kbm') { c.aimMode = 'screen'; c.sx = this.mouse.sx; c.sy = this.mouse.sy; c.mmv = this.mouse.mv; c.fireL = this.mouse.r || this.keys.Space; c.fireR = this.mouse.l || this.keys.ShiftLeft; } // mouse: esquerdo = metralhadora, direito = canhão
     }
     if (ctrl === 'touch' || ctrl === 'touchL' || ctrl === 'touchR') {
       const T = TouchState.p[ctrl === 'touchR' ? 1 : 0];

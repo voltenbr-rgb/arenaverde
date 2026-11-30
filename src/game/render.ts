@@ -439,8 +439,17 @@ export const RenderMethods = {
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   },
 
+  // Trava de alvo: cantos girando em volta do inimigo mais próximo (míssil, foguetes e morteiro vão nele)
+  drawLock(g) {
+    const P = this.cur, L = P.lock && (P.lock.t || P.lock); if (!L || !P.alive) return;
+    const big = P.lock.r >= 50 || !!P.lock.t, z = P.lock.t ? 30 : big ? 60 : 30, s = this.iso(L.x, L.y, z), R = (big ? 46 : 24) + Math.sin(this.t * 6) * 2, rot = this.t * 1.5;
+    g.save(); g.translate(s.x, s.y); g.rotate(rot); g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 4.5;
+    const corners = () => { g.beginPath(); for (let i = 0; i < 4; i++) { g.rotate(Math.PI / 2); g.moveTo(R, R * 0.45); g.lineTo(R, R); g.lineTo(R * 0.45, R); } g.stroke(); };
+    corners(); g.strokeStyle = P.col && this.players.length > 1 ? P.col : '#ff5a3a'; g.lineWidth = 2.2; corners(); g.restore();
+  },
   drawCrosshair(g) {
     if (!this.cur.alive) return;
+    if (!String(this.cur.ctrl).startsWith('touch')) this.drawLock(g);
     const t = this.tank, m = this.cur.aimW, L = worldLenFor(t.ta, this.stats.muzzle), a = this.iso(t.x + Math.cos(t.ta) * L, t.y + Math.sin(t.ta) * L, 32), b = this.iso(m.x, m.y);
     g.setLineDash([5, 9]); g.strokeStyle = 'rgba(255,90,60,.45)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.setLineDash([]);
     const rdy = t.cannonCd <= 0; g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 4; const cross = () => { g.beginPath(); g.arc(b.x, b.y, 14, 0, 7); g.moveTo(b.x - 24, b.y); g.lineTo(b.x - 8, b.y); g.moveTo(b.x + 8, b.y); g.lineTo(b.x + 24, b.y); g.moveTo(b.x, b.y - 24); g.lineTo(b.x, b.y - 8); g.moveTo(b.x, b.y + 8); g.lineTo(b.x, b.y + 24); g.stroke(); };

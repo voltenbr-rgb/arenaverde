@@ -47,7 +47,7 @@ export default function ControlsHelp({ mode, touch }: { mode: string; touch: boo
           </div>
           {pad}
         </div>
-        <p className="mt-2 text-stone-400">Cada jogador usa o aparelho com que entrou.{mode === 'coop' ? ' Fiquem perto: a câmera mostra os dois.' : ' Cada um tem a sua metade da tela.'}</p>
+        <p className="mt-2 text-stone-400">A torre só gira com o mouse ou o analógico direito; os <b className="text-red-300">cantos vermelhos</b> marcam o alvo travado dos teleguiados. Cada jogador usa o aparelho com que entrou.{mode === 'coop' ? ' Fiquem perto: a câmera mostra os dois.' : ' Cada um tem a sua metade da tela.'}</p>
       </div>
     );
   }
@@ -74,6 +74,7 @@ export default function ControlsHelp({ mode, touch }: { mode: string; touch: boo
           <span><K>Clique esq.</K> — metralhadora</span><span><K>Clique dir.</K> — canhão</span>
           <span><K>Q</K> foguetes · <K>E</K> fumaça</span><span><K>R</K> míssil · <K>F</K> mina · <K>C</K> morteiro</span>
           <span><K>P/Esc</K> pausa · <K>M</K> som</span><span>🎮 Controle também funciona</span>
+          <span className="col-span-2 text-stone-400">A torre só gira quando você mexe o mouse. Os <b className="text-red-300">cantos vermelhos</b> marcam o alvo travado: <K>míssil</K>, <K>foguetes</K> e <K>morteiro</K> vão nele.</span>
         </div>
       )}
       {!two && <div className="mt-3 pt-2 border-t border-stone-700/70">{pad}</div>}
