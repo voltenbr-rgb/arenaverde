@@ -1550,3 +1550,10 @@ html.mobile-controls body.tank #hudModeActions button:last-child{
   background:#17547aef;border-color:#b8eaff;
 }
 html.mobile-controls body.tank #hudModeActions button[hidden]{display:none!important}
+
+
+@media (orientation:landscape) and (pointer:coarse){
+ html.mobile-controls body.tank #hudModeActions{top:max(76px,calc(env(safe-area-inset-top) + 68px))!important;left:auto!important;right:max(14px,env(safe-area-inset-right))!important;gap:6px!important}
+ html.mobile-controls body.tank #hudModeActions button{min-height:34px!important;padding:0 10px!important;font-size:9px!important;box-shadow:0 3px 10px #000c!important}
+ html.mobile-controls body.tank #tOptions{top:max(12px,env(safe-area-inset-top))!important;left:max(12px,env(safe-area-inset-left))!important}
+}
