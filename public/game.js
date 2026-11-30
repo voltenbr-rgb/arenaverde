@@ -2502,6 +2502,8 @@
     if (ghost) push(ghost.x, ghost.row, () => drawUnit(ghost, true), 0.1);
     list.sort((a, b) => a.d - b.d);
     for (const it of list) it.f();
+    // Helicóptero em altitude: renderiza acima de zumbis, caixas e objetos do solo.
+    if(T.apache) drawApache(ctx,M,FS*K,T,T.fl);
     for (const p of proj) drawProjectile(p);
     // partículas em pixel (cápsulas, moedas, poeira) — espaço dos efeitos
     ctx.setTransform(FS * K, 0, 0, FS * K, 0, 0);
@@ -6185,7 +6187,7 @@
     for(const s of [-1,1]){c.fillStyle="#3f5034";c.strokeStyle="#172017";c.lineWidth=2;c.beginPath();c.moveTo(-13,s*14);c.lineTo(3,s*18);c.lineTo(12,s*34);c.lineTo(3,s*36);c.lineTo(-12,s*24);c.closePath();c.fill();c.stroke();c.fillStyle="#20271e";c.fillRect(-8,s*24-2,28,5);for(let k=0;k<3;k++){c.fillStyle="#9d9d7b";c.fillRect(-5+k*9,s*29-1.4,5,2.8);c.fillStyle="#293126";c.fillRect(-4+k*9,s*29-1,3,2);}}
     c.fillStyle="#252c22";c.strokeStyle="#111";c.lineWidth=1.5;c.beginPath();c.ellipse(30,0,8,5,0,0,Math.PI*2);c.fill();c.stroke();c.fillRect(34,-2,13,4);c.fillStyle="#9ba47b";c.fillRect(44,-1,5,2);
     c.strokeStyle="#171e16";c.lineWidth=3;c.beginPath();c.moveTo(-17,-15);c.lineTo(-10,-22);c.moveTo(-17,15);c.lineTo(-10,22);c.stroke();c.fillStyle="#20271e";c.fillRect(-13,-24,7,4);c.fillRect(-13,20,7,4);
-    c.fillStyle="#1c241a";c.beginPath();c.arc(-4,0,7,0,Math.PI*2);c.fill();c.save();c.translate(-4,0);c.rotate(rotor);for(let k=0;k<4;k++){c.rotate(Math.PI/2);c.fillStyle="rgba(20,27,18,.82)";c.beginPath();c.moveTo(-3,-7);c.lineTo(-4,-48);c.quadraticCurveTo(0,-53,4,-48);c.lineTo(3,-7);c.closePath();c.fill();c.strokeStyle="#9da68a";c.lineWidth=.8;c.stroke();}c.restore();
+    c.fillStyle="#1c241a";c.beginPath();c.arc(-4,0,6,0,Math.PI*2);c.fill();c.save();c.translate(-4,0);c.rotate(rotor);for(let k=0;k<4;k++){c.rotate(Math.PI/2);c.fillStyle="rgba(24,31,21,.64)";c.beginPath();c.moveTo(-1.4,-5);c.lineTo(-1.1,-47);c.quadraticCurveTo(0,-50,1.1,-47);c.lineTo(1.4,-5);c.closePath();c.fill();c.strokeStyle="rgba(165,177,143,.62)";c.lineWidth=.55;c.stroke();}c.restore();
     c.save();c.translate(-76,0);c.rotate(-rotor*1.7);c.fillStyle="#1b2419";c.fillRect(-1.5,-13,3,26);c.fillRect(-13,-1.5,26,3);c.restore();
     c.fillStyle="#d7d2a0";c.fillRect(39,-7,3,2);c.fillStyle="#d34a35";c.fillRect(-29,-13,3,3);c.fillStyle="#55b7b0";c.fillRect(-29,10,3,3);c.restore();
   }
@@ -6446,7 +6448,7 @@
       );
     T.pod = acc.missile.own;
     if (T2) T2.pod = acc.missile.own;
-    push(T.x, T.y, () => { if(T.apache)drawApache(ctx,M,FS*K,T,T.fl);else drawTank(ctx,M,FS*K,T,tcfg,T.fl); });
+    if(!T.apache) push(T.x, T.y, () => drawTank(ctx,M,FS*K,T,tcfg,T.fl));
     if (T2 && T2.hp > 0) push(T2.x, T2.y, () => drawTank(ctx, M, FS * K, T2, tcfg2, T2.fl));
     for (const m of tmines) push(m.x, m.y, () => drawMine(M, m), -2);
     list.sort((a, b) => a.d - b.d);
