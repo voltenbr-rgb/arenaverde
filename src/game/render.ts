@@ -375,7 +375,8 @@ export const RenderMethods = {
     const t = this.tank, vw = this.vw, vh = this.vh, P = this.cur;
     this.baseT(g);
     // ---------- painel esquerdo
-    const sc = this.touch ? Math.min(0.72, vw / 900) : Math.min(1, vw / 880);
+    // No celular o painel encolhe também pela altura (tela deitada é baixa), liberando a visão
+    const sc = this.touch ? Math.min(0.72, vw / 900, vh / 560) : Math.min(1, vw / 880, vh / 620);
     { const LW = 322 * sc, LH = 190 * sc;
       const draw = (g) => { g.scale(sc, sc);
     panel(g, 12, 12, 306, 170);

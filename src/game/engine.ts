@@ -349,9 +349,14 @@ export class Game {
   }
   followCam(p, dt) {
     let o = p.t; if (!p.alive && !this.versus) { const q = this.players.find((x) => x.alive && x !== p); if (q) o = q.t; }
-    const view = this.getViews().find((v) => v.p === p);
-    const lowerOffset = this.locals.length === 1 ? Math.min(78, (view?.h || this.fullH) * 0.085) : 0;
-    const tc = { x: o.x - o.y, y: (o.x + o.y) / 2 - lowerOffset }, k = Math.min(1, dt * 2.8);
+    const view = this.getViews().find((v) => v.p === p), vh = view?.h || this.fullH, single = this.locals.length === 1;
+    // Celular (1 jogador): tanque mais embaixo (~70% da altura), para enxergar os inimigos à frente.
+    // PC: deslocamento leve. Em tela dividida, centralizado.
+    const lowerOffset = !single ? 0 : this.touch ? Math.min(140, vh * 0.2) : Math.min(78, vh * 0.085);
+    // Olhar à frente: a câmera avança na direção em que o tanque anda (projetada na tela)
+    const lead = single ? Math.max(-1, Math.min(1, (o.v || 0) / 150)) * Math.min(this.touch ? 70 : 90, vh * 0.14) : 0;
+    const hx = Math.cos(o.a || 0) - Math.sin(o.a || 0), hy = (Math.cos(o.a || 0) + Math.sin(o.a || 0)) / 2, hl = Math.hypot(hx, hy) || 1;
+    const tc = { x: o.x - o.y + (hx / hl) * lead, y: (o.x + o.y) / 2 - lowerOffset + (hy / hl) * lead }, k = Math.min(1, dt * 2.8);
     p.cam.x += (tc.x - p.cam.x) * k; p.cam.y += (tc.y - p.cam.y) * k;
   }
 

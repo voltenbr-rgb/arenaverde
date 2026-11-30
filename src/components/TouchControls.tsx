@@ -136,9 +136,10 @@ export default function TouchControls({ layout }: { layout: 'full' | 'split' }) 
         })}</div>}
         {actionButtons.map((b) => <Btn key={b.id} {...b} editing={editing} item={hud[b.id]} onSave={saveItem} root={root} onDown={b.down} onUp={b.up} />)}
       </div>
-      <div className="absolute left-3 top-3 z-40 pointer-events-auto flex flex-col items-start gap-2">
-        <button type="button" onClick={() => setEditing((v) => !v)} className="rounded-lg border border-lime-300/70 bg-black/85 px-3 py-2 text-xs font-black tracking-wider text-lime-200 shadow-lg">
-          {editing ? '✓ CONCLUIR HUD' : '⚙ MUDAR HUD'}
+      {/* Ao lado dos botões de som e pausa, para não cobrir o painel de status */}
+      <div className="absolute right-[7.5rem] top-2 z-40 pointer-events-auto flex flex-col items-end gap-2">
+        <button type="button" onClick={() => setEditing((v) => !v)} title="Personalizar controles" className="h-12 rounded-lg border-2 border-lime-300/60 bg-black/70 px-3 text-xs font-black tracking-wider text-lime-200 shadow-lg">
+          {editing ? '✓ OK' : '⚙ HUD'}
         </button>
         {editing && <div className="w-56 rounded-xl border border-stone-400/60 bg-black/90 p-3 text-white shadow-2xl">
           <div className="mb-2 text-xs font-black text-amber-200">PERSONALIZAR CONTROLES</div>
