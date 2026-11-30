@@ -1,0 +1,92 @@
+import { useEffect, useRef, useState } from 'react';
+import { Net, makeRoomCode, roomLink } from '../game/net';
+import { TANKS } from '../game/tank';
+
+export type OnlineStart = { role: 'host' | 'client'; net: Net; seed: number; kinds: string[] };
+
+// Sala online: o anfitrião cria e compartilha o link; o convidado entra pelo link (?sala=CÓDIGO)
+// ou digitando o código. Quando os dois conectam, a partida começa automaticamente.
+export default function OnlineLobby({ kind, initialCode, onStart, onBack }: { kind: string; initialCode?: string | null; onStart: (s: OnlineStart) => void; onBack: () => void }) {
+  const [status, setStatus] = useState<'idle' | 'creating' | 'waiting' | 'joining' | 'starting' | 'error'>('idle');
+  const [code, setCode] = useState(''); const [link, setLink] = useState(''); const [err, setErr] = useState('');
+  const [input, setInput] = useState(initialCode || ''); const [copied, setCopied] = useState(false);
+  const netRef = useRef<Net | null>(null), startedRef = useRef(false), autoJoined = useRef(false);
+
+  useEffect(() => () => { if (!startedRef.current) netRef.current?.close(); }, []);
+  useEffect(() => { if (initialCode && !autoJoined.current) { autoJoined.current = true; join(initialCode); } }, [initialCode]);
+
+  const fail = (e: any) => { setErr(String(e?.message || e)); setStatus('error'); netRef.current?.close(); netRef.current = null; };
+  const begin = (s: OnlineStart) => { startedRef.current = true; onStart(s); };
+
+  async function create() {
+    setErr(''); setStatus('creating');
+    const c = makeRoomCode(), net = new Net(); netRef.current = net;
+    try { await net.host(c); } catch (e) { return fail(e); }
+    setCode(c); setLink(roomLink(c)); setStatus('waiting');
+    const off = net.on('message', (m: any) => {
+      if (m?.type !== 'hello') return;
+      off(); setStatus('starting');
+      const seed = (Math.random() * 1e9) | 0, kinds = [kind, (TANKS as any)[m.kind] ? m.kind : 'abrams'];
+      net.send({ type: 'start', seed, kinds });
+      setTimeout(() => begin({ role: 'host', net, seed, kinds }), 150);
+    });
+  }
+  async function join(raw: string) {
+    const c = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (c.length < 4) { setErr('Digite o código da sala (5 letras).'); return; }
+    setErr(''); setStatus('joining'); setCode(c);
+    const net = new Net(); netRef.current = net;
+    try { await net.join(c); } catch (e) { return fail(e); }
+    const off = net.on('message', (m: any) => {
+      if (m?.type === 'full') { off(); fail('Sala cheia: já há dois jogadores.'); }
+      if (m?.type === 'start') { off(); setStatus('starting'); begin({ role: 'client', net, seed: m.seed, kinds: m.kinds }); }
+    });
+    net.send({ type: 'hello', kind });
+  }
+  const copy = async () => { try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* */ } };
+  const share = async () => { try { await (navigator as any).share({ title: 'Operação Resgate', text: `Bora jogar comigo! Sala ${code}`, url: link }); } catch { copy(); } };
+  const busy = status === 'creating' || status === 'joining' || status === 'starting';
+  const btn = 'px-5 py-3 rounded-lg font-black tracking-widest border-2 shadow-lg shadow-black/60 disabled:opacity-50 transition';
+
+  return (
+    <div className="space-y-4">
+      <div className="text-[10px] tracking-[0.35em] text-sky-300 font-black">🌐 ONLINE COOPERATIVO · 2 JOGADORES</div>
+      <p className="text-sm text-stone-300">Crie uma sala e envie o link ao seu parceiro. Quem abrir o link entra direto na sua missão — no PC ou no celular.</p>
+
+      {status !== 'waiting' && status !== 'starting' && (
+        <div className="grid sm:grid-cols-2 gap-3">
+          <button disabled={busy} onClick={create} className={`${btn} bg-gradient-to-b from-sky-600 to-sky-800 border-sky-300/60 text-white`}>{status === 'creating' ? 'CRIANDO…' : '➕ CRIAR SALA'}</button>
+          <div className="flex gap-2">
+            <input value={input} onChange={(e) => setInput(e.target.value.toUpperCase())} maxLength={8} placeholder="CÓDIGO"
+              className="min-w-0 flex-1 rounded-lg bg-black/70 border-2 border-stone-600 px-3 text-center text-lg font-black tracking-[0.3em] text-amber-200 outline-none focus:border-sky-400" />
+            <button disabled={busy} onClick={() => join(input)} className={`${btn} bg-gradient-to-b from-lime-600 to-lime-800 border-lime-300/60 text-white`}>{status === 'joining' ? '…' : 'ENTRAR'}</button>
+          </div>
+        </div>
+      )}
+
+      {(status === 'waiting' || status === 'starting') && link && (
+        <div className="rounded-xl border-2 border-sky-400/70 bg-black/70 p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-stone-400">CÓDIGO DA SALA</span>
+            <span className="text-3xl font-black tracking-[0.35em] text-amber-200">{code}</span>
+          </div>
+          <div className="text-[11px] text-stone-300 break-all bg-black/60 rounded p-2 border border-stone-700">{link}</div>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={copy} className={`${btn} py-2 bg-stone-700 border-stone-400/60 text-white`}>{copied ? '✔ COPIADO' : '📋 COPIAR LINK'}</button>
+            {'share' in navigator && <button onClick={share} className={`${btn} py-2 bg-stone-700 border-stone-400/60 text-white`}>📤 COMPARTILHAR</button>}
+            <a href={`https://wa.me/?text=${encodeURIComponent('Bora jogar Operação Resgate comigo! ' + link)}`} target="_blank" rel="noreferrer" className={`${btn} py-2 bg-green-700 border-green-300/60 text-white`}>WhatsApp</a>
+          </div>
+          <div className="flex items-center gap-2 text-sm text-sky-200">
+            <span className="inline-block w-3 h-3 rounded-full bg-sky-400 animate-pulse" />
+            {status === 'starting' ? 'Parceiro conectado! Iniciando…' : 'Aguardando o parceiro abrir o link…'}
+          </div>
+        </div>
+      )}
+
+      {status === 'joining' && <div className="text-sm text-sky-200 animate-pulse">Conectando à sala {code}…</div>}
+      {err && <div className="text-sm text-red-300 bg-red-950/60 border border-red-700 rounded-lg p-2">⚠ {err}</div>}
+      <p className="text-[11px] text-stone-500">Conexão direta entre os navegadores (WebRTC). Em algumas redes corporativas/4G restritas a conexão pode ser bloqueada.</p>
+      <button onClick={onBack} className="text-sm text-stone-400 underline">← voltar</button>
+    </div>
+  );
+}

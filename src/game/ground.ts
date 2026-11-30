@@ -1,0 +1,114 @@
+// @ts-nocheck
+// Terreno em "chunks" pré-renderizados: textura de grama + estrada de terra batida + clareiras + decalques permanentes.
+import { mk } from './assets';
+
+// Árvores: queda suave (s), tempo deitada no chão (s) e desaparecimento (s)
+export const TREE_FALL = 1.5, TREE_LIE = 2.5, TREE_FADE = 1.3;
+
+// A operação começa no sudeste e avança para o noroeste (para cima na projeção isométrica).
+export const ROAD_WP = [[3140, 3140], [2780, 2820], [2500, 2640], [2200, 2340], [1950, 1950], [1650, 1500], [1500, 1300], [1150, 1100], [800, 900], [700, 850], [450, 500], [250, 250]];
+function cr(p0, p1, p2, p3, t) { const t2 = t * t, t3 = t2 * t; return [0, 1].map(k => 0.5 * ((2 * p1[k]) + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3)); }
+export const ROAD = (() => {
+  const w = ROAD_WP, pts = [];
+  for (let i = 0; i < w.length - 1; i++) {
+    const p0 = w[Math.max(0, i - 1)], p1 = w[i], p2 = w[i + 1], p3 = w[Math.min(w.length - 1, i + 2)];
+    const n = Math.max(2, Math.round(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 26));
+    for (let s = 0; s < n; s++) { const [x, y] = cr(p0, p1, p2, p3, s / n); pts.push({ x, y }); }
+  }
+  pts.push({ x: w[w.length - 1][0], y: w[w.length - 1][1] }); return pts;
+})();
+export function roadDist(x, y) { let m = 1e9; for (const p of ROAD) { const d = Math.hypot(p.x - x, p.y - y); if (d < m) m = d; } return m; }
+function hash(x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) >>> 0) / 4294967295; }
+const rng = (seed) => { let s = (seed >>> 0) || 1; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; };
+
+export class Ground {
+  constructor(A, W) { this.A = A; this.W = W; this.C = 512; this.n = Math.ceil(W / this.C); this.chunks = new Map(); this.pat = null; this.setup([], { x: W - 250, y: W - 250 }); }
+  setup(nests, extract) {
+    this.chunks.clear(); this.lastL = this.lastR = null; this.nests = nests; this.extract = extract;
+    const B = this.blobs = [];
+    ROAD.forEach((p, i) => { const r = 86 + hash(i, 1) * 36; B.push({ x: p.x, y: p.y, r }); for (let k = 0; k < 2; k++) { const a = hash(i, k + 5) * 6.28, d = r * (0.7 + hash(i, k + 9) * 0.45); B.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, r: 18 + hash(i, k + 12) * 30 }); } });
+    nests.forEach((n, i) => { B.push({ x: n.x, y: n.y, r: 140 }); for (let k = 0; k < 7; k++) { const a = k * 0.9 + i, d = 120; B.push({ x: n.x + Math.cos(a) * d, y: n.y + Math.sin(a) * d, r: 40 + hash(i, k) * 30 }); } });
+    B.push({ x: extract.x, y: extract.y, r: 210 });
+    for (let i = 0; i < 22; i++) B.push({ x: hash(i, 77) * this.W, y: hash(i, 99) * this.W, r: 50 + hash(i, 5) * 80 });
+  }
+  patterns(g) { if (!this.pat) { this.pat = { grass: g.createPattern(this.A.grass, 'repeat'), dirt: g.createPattern(this.A.dirt, 'repeat') }; } return this.pat; }
+  get(i, j, make = true) {
+    if (i < 0 || j < 0 || i >= this.n || j >= this.n) return null; const k = i * 100 + j; let ch = this.chunks.get(k);
+    if (!ch && make) { ch = this.bake(i, j); this.chunks.set(k, ch); } return ch;
+  }
+  blobPaint(g, b, k, ox, oy, C) {
+    const r = b.r * k; if (b.x + r < ox - 4 || b.x - r > ox + C + 4 || b.y + r < oy - 4 || b.y - r > oy + C + 4) return;
+    const gr = g.createRadialGradient(b.x, b.y, 0, b.x, b.y, r); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.5, 'rgba(255,255,255,.96)'); gr.addColorStop(.78, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(b.x - r, b.y - r, r * 2, r * 2);
+  }
+  bake(i, j) {
+    const C = this.C, c = mk(C, C), g = c.getContext('2d'), ox = i * C, oy = j * C, P = this.patterns(g), R = rng(i * 7919 + j * 104729 + 3);
+    g.translate(-ox, -oy);
+    g.fillStyle = P.grass; g.fillRect(ox, oy, C, C);
+    // variação tonal ampla
+    for (let k = 0; k < 9; k++) { const x = ox + R() * C, y = oy + R() * C, r = 90 + R() * 160, dark = R() < 0.6; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, dark ? 'rgba(8,16,6,.34)' : 'rgba(150,160,70,.16)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+    // máscara de terra
+    const mask = mk(C, C), mg = mask.getContext('2d'); mg.translate(-ox, -oy);
+    const rim = mk(C, C), rg = rim.getContext('2d'); rg.translate(-ox, -oy);
+    for (const b of this.blobs) { this.blobPaint(mg, b, 1, ox, oy, C); this.blobPaint(rg, b, 1.14, ox, oy, C); }
+    const rimC = mk(C, C), rc = rimC.getContext('2d'); rc.fillStyle = '#21190d'; rc.fillRect(0, 0, C, C); rc.globalCompositeOperation = 'destination-in'; rc.drawImage(rim, 0, 0); 
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.55; g.drawImage(rimC, 0, 0); g.restore();
+    const dirt = mk(C, C), dg = dirt.getContext('2d'); dg.translate(-ox, -oy); dg.save(); dg.rotate(Math.PI / 4); dg.fillStyle = P.dirt; dg.fillRect(-5200, -5200, 10400, 10400); dg.restore();
+    dg.setTransform(1, 0, 0, 1, 0, 0); dg.globalCompositeOperation = 'destination-in'; dg.drawImage(mask, 0, 0);
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(dirt, 0, 0); g.restore();
+    // sulcos da estrada
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const off of [-24, 24]) for (const [w, a] of [[18, .05], [11, .08], [5, .12]]) {
+      g.strokeStyle = `rgba(32,24,12,${a})`; g.lineWidth = w; g.beginPath();
+      ROAD.forEach((p, k) => { const q = ROAD[Math.min(k + 1, ROAD.length - 1)], pr = ROAD[Math.max(k - 1, 0)], dx = q.x - pr.x, dy = q.y - pr.y, l = Math.hypot(dx, dy) || 1, x = p.x - dy / l * off, y = p.y + dx / l * off; k ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+    }
+    // clareiras dos ninhos (terra queimada)
+    for (const n of this.nests) { const gr = g.createRadialGradient(n.x, n.y, 10, n.x, n.y, 170); gr.addColorStop(0, 'rgba(26,8,8,.8)'); gr.addColorStop(.5, 'rgba(50,14,12,.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(n.x - 170, n.y - 170, 340, 340); }
+    // pista de extração
+    const e = this.extract; if (Math.abs(e.x - (ox + C / 2)) < C && Math.abs(e.y - (oy + C / 2)) < C) {
+      const gr = g.createRadialGradient(e.x, e.y, 0, e.x, e.y, 165); gr.addColorStop(0, '#85857a'); gr.addColorStop(.9, '#6a6a60'); gr.addColorStop(1, '#4e4e46'); g.fillStyle = gr; g.beginPath(); g.arc(e.x, e.y, 165, 0, 7); g.fill();
+      const RR = rng(5); for (let k = 0; k < 500; k++) { const a = RR() * 6.28, d = Math.sqrt(RR()) * 160; g.fillStyle = RR() < .5 ? 'rgba(30,30,26,.25)' : 'rgba(200,200,185,.18)'; g.fillRect(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, 2 + RR() * 3, 2 + RR() * 3); }
+      g.lineWidth = 12; g.strokeStyle = '#d7b73a'; g.setLineDash([26, 26]); g.beginPath(); g.arc(e.x, e.y, 150, 0, 7); g.stroke(); g.strokeStyle = '#1b1b16'; g.lineDashOffset = 26; g.beginPath(); g.arc(e.x, e.y, 150, 0, 7); g.stroke(); g.setLineDash([]);
+      g.fillStyle = 'rgba(235,225,140,.85)'; g.font = 'bold 150px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('H', e.x, e.y + 6);
+    }
+    return { c, g, ox, oy };
+  }
+  forChunks(x, y, r, fn) {
+    const C = this.C, i0 = Math.floor((x - r) / C), i1 = Math.floor((x + r) / C), j0 = Math.floor((y - r) / C), j1 = Math.floor((y + r) / C);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const ch = this.get(i, j); if (ch) fn(ch.g); }
+  }
+  crater(x, y, r) {
+    const R = rng((x * 31 + y * 17) | 0);
+    this.forChunks(x, y, r * 2.2, (g) => {
+      let gr = g.createRadialGradient(x, y, r * .3, x, y, r * 2.1); gr.addColorStop(0, 'rgba(10,8,5,.5)'); gr.addColorStop(1, 'rgba(10,8,5,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r * 2.1, 0, 7); g.fill();
+      gr = g.createRadialGradient(x, y, 0, x, y, r * 1.2); gr.addColorStop(0, 'rgba(8,6,4,.95)'); gr.addColorStop(.6, 'rgba(24,18,11,.85)'); gr.addColorStop(.85, 'rgba(70,56,36,.6)'); gr.addColorStop(1, 'rgba(70,56,36,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r * 1.2, 0, 7); g.fill();
+      for (let k = 0; k < 14; k++) { const a = R() * 6.28, d = r * (1 + R() * 1.1); g.fillStyle = R() < .5 ? 'rgba(20,15,9,.7)' : 'rgba(90,76,50,.6)'; g.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d, 1.5 + R() * 3, 1.5 + R() * 3); }
+    });
+  }
+  blood(x, y, r) {
+    const R = rng((x * 13 + y * 7) | 0);
+    this.forChunks(x, y, r * 2, (g) => { for (let k = 0; k < 6; k++) { const a = R() * 6.28, d = R() * r, rr = r * (.3 + R() * .5); const gr = g.createRadialGradient(x + Math.cos(a) * d, y + Math.sin(a) * d, 0, x + Math.cos(a) * d, y + Math.sin(a) * d, rr); gr.addColorStop(0, 'rgba(92,16,10,.7)'); gr.addColorStop(1, 'rgba(92,16,10,0)'); g.fillStyle = gr; g.fillRect(x - r * 2, y - r * 2, r * 4, r * 4); } });
+  }
+  // Toco que fica no lugar da árvore derrubada (gravado no chão, custo zero por quadro)
+  stump(x, y, k = 1) {
+    this.forChunks(x, y, 30, (g) => {
+      let gr = g.createRadialGradient(x, y, 2, x, y, 22 * k); gr.addColorStop(0, 'rgba(20,14,8,.45)'); gr.addColorStop(1, 'rgba(20,14,8,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, 22 * k, 0, 7); g.fill();
+      g.fillStyle = '#3a2a1a'; g.strokeStyle = '#120c06'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 7 * k, 0, 7); g.fill(); g.stroke();
+      g.fillStyle = '#9a7a52'; g.beginPath(); g.arc(x, y, 5 * k, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(80,56,30,.8)'; g.lineWidth = .7; for (const r of [1.5, 3, 4.2]) { g.beginPath(); g.arc(x, y, r * k, 0, 7); g.stroke(); }
+      for (let i = 0; i < 6; i++) { const a = i * 1.05; g.fillStyle = 'rgba(60,44,24,.8)'; g.fillRect(x + Math.cos(a) * 11 * k, y + Math.sin(a) * 11 * k, 2.5, 1.5); }
+    });
+  }
+  track(t) {
+    const a = t.a, ca = Math.cos(a), sa = Math.sin(a), side = 28;
+    const L = { x: t.x - sa * -side, y: t.y + ca * -side }, Rr = { x: t.x - sa * side, y: t.y + ca * side };
+    for (const [k, p] of [['_lastL', L], ['_lastR', Rr]]) {
+      const q = t[k]; if (!q) { t[k] = { x: p.x, y: p.y }; continue; }
+      const d = Math.hypot(p.x - q.x, p.y - q.y); if (d < 7) continue;
+      this.forChunks((p.x + q.x) / 2, (p.y + q.y) / 2, d + 10, (g) => {
+        g.lineCap = 'butt'; g.strokeStyle = 'rgba(22,16,9,.34)'; g.lineWidth = 11; g.beginPath(); g.moveTo(q.x, q.y); g.lineTo(p.x, p.y); g.stroke();
+        const dx = (p.x - q.x) / d, dy = (p.y - q.y) / d; g.strokeStyle = 'rgba(10,7,4,.4)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(p.x - dy * 5.5, p.y + dx * 5.5); g.lineTo(p.x + dy * 5.5, p.y - dx * 5.5); g.stroke();
+      });
+      t[k] = { x: p.x, y: p.y };
+    }
+  }
+}

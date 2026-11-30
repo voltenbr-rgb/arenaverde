@@ -1,0 +1,221 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Game } from './game/engine';
+import { loadAssets, splashUrl } from './game/assets';
+import { GameStateAPI } from './game/GameStateAPI';
+import { Sound } from './game/audio';
+import { isTouchDevice } from './game/input';
+import { roomFromUrl } from './game/net';
+import { TANKS } from './game/tank';
+import Garage from './components/Garage';
+import ControlsHelp from './components/ControlsHelp';
+import OnlineLobby, { type OnlineStart } from './components/OnlineLobby';
+import TouchControls from './components/TouchControls';
+
+type Mode = 'solo' | 'coop' | 'versus' | 'online';
+type Screen = 'menu' | 'garage' | 'lobby' | 'game';
+const MODES: { id: Mode; icon: string; title: string; sub: string; col: string }[] = [
+  { id: 'solo', icon: '🎯', title: 'SOLO', sub: 'Campanha Operação Resgate', col: '#9be85a' },
+  { id: 'coop', icon: '🤝', title: 'COOPERATIVO', sub: '2 jogadores · tela dividida · mesma missão', col: '#ffd84a' },
+  { id: 'versus', icon: '⚔️', title: 'VERSUS', sub: 'Tela dividida · J1 × J2 · primeiro a 5 abates', col: '#ff7a5a' },
+  { id: 'online', icon: '🌐', title: 'ONLINE', sub: 'Coop com um amigo pelo link · PC ou celular', col: '#6fd3ff' },
+];
+const btn = 'px-6 py-3 rounded-lg font-black tracking-widest border-2 shadow-lg shadow-black/60 disabled:opacity-50 transition text-white';
+const green = `${btn} bg-gradient-to-b from-lime-600 to-lime-800 hover:from-lime-500 hover:to-lime-700 border-lime-300/50`;
+const gray = `${btn} bg-gradient-to-b from-stone-600 to-stone-800 hover:from-stone-500 hover:to-stone-700 border-stone-300/40`;
+const LS = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* */ } } };
+
+export default function App() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const game = useRef<any>(null);
+  const [assets, setAssets] = useState<any>(null);
+  const [error, setError] = useState(false);
+  const urlRoom = useMemo(() => roomFromUrl(), []);
+  const [screen, setScreen] = useState<Screen>(urlRoom ? 'garage' : 'menu');
+  const [mode, setMode] = useState<Mode>(urlRoom ? 'online' : 'solo');
+  const [kinds, setKinds] = useState<string[]>(() => { try { const k = JSON.parse(LS.get('tanks') || '[]'); if (k.length === 2) return k; } catch { /* */ } return [LS.get('tank') || 'merkava', 'abrams']; });
+  const [active, setActive] = useState(0);
+  const [cfg, setCfg] = useState<any>(null);
+  const [gameKey, setGameKey] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [end, setEnd] = useState<any>(null);
+  const [muted, setMuted] = useState(() => LS.get('muted') === '1');
+  const [invite, setInvite] = useState<string | null>(urlRoom);
+  const touch = useMemo(() => isTouchDevice(), []);
+  const [portrait, setPortrait] = useState(() => innerHeight > innerWidth);
+
+  useEffect(() => { loadAssets().then(setAssets).catch(() => setError(true)); }, []);
+  useEffect(() => { const f = () => setPortrait(innerHeight > innerWidth); addEventListener('resize', f); return () => removeEventListener('resize', f); }, []);
+
+  useEffect(() => {
+    if (screen !== 'game' || !cfg || !ref.current || !assets) return;
+    const g = new (Game as any)(ref.current, assets, { ...cfg, touch }); game.current = g;
+    const offs = [
+      GameStateAPI.on('onPause', setPaused),
+      GameStateAPI.on('onMissionComplete', setEnd),
+      GameStateAPI.on('onPlayerDeath', setEnd),
+      GameStateAPI.on('onMute', setMuted),
+    ];
+    return () => { offs.forEach((o) => o()); g.destroy(); game.current = null; };
+  }, [screen, cfg, gameKey, assets, touch]);
+
+  const setKind = (i: number, id: string) => setKinds((k) => { const n = [...k]; n[i] = id; LS.set('tanks', JSON.stringify(n)); LS.set('tank', n[0]); return n; });
+  const pickMode = (m: Mode) => { setMode(m); setActive(0); setScreen('garage'); };
+  const startLocal = () => { Sound.init(); setEnd(null); setPaused(false); setCfg({ mode, kinds: mode === 'solo' ? [kinds[0]] : kinds, role: 'local' }); setGameKey((k) => k + 1); setScreen('game'); };
+  const startOnline = (s: OnlineStart) => { Sound.init(); setEnd(null); setPaused(false); setInvite(null); setCfg({ mode: 'online', role: s.role, net: s.net, seed: s.seed, kinds: s.kinds }); setGameKey((k) => k + 1); setScreen('game'); };
+  const clearUrl = () => { try { const u = new URL(location.href); if (u.searchParams.has('sala')) { u.searchParams.delete('sala'); history.replaceState(null, '', u.toString()); } } catch { /* */ } };
+  const toMenu = () => { cfg?.net?.close(); setCfg(null); setEnd(null); setPaused(false); Sound.setPaused(false); Sound.setEngineActive(false); setInvite(null); clearUrl(); setScreen('menu'); };
+  const toGarage = () => { cfg?.net?.close(); setCfg(null); setEnd(null); setPaused(false); Sound.setEngineActive(false); setScreen('garage'); };
+  const restart = () => { Sound.init(); setEnd(null); setPaused(false); setGameKey((k) => k + 1); };
+  const toggleMute = () => setMuted(Sound.toggle());
+  const two = mode === 'coop' || mode === 'versus';
+  const modeInfo = MODES.find((m) => m.id === mode)!;
+  const inGame = screen === 'game' && !!cfg;
+  const split = inGame && (cfg.mode === 'coop' || cfg.mode === 'versus');
+
+  const bg = { backgroundImage: `linear-gradient(90deg, rgba(5,8,3,.95) 0%, rgba(5,8,3,.75) 55%, rgba(5,8,3,.45) 100%), url(${splashUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' };
+
+  return (
+    <div className="fixed inset-0 overflow-hidden bg-black select-none font-sans touch-none" onPointerDown={() => { if (inGame) Sound.init(); }}>
+      <canvas ref={ref} className={`block ${inGame && !touch && cfg.mode !== 'coop' && cfg.mode !== 'versus' ? 'cursor-none' : ''}`} />
+
+      {/* ------------------------------------------------ MENU */}
+      {screen === 'menu' && (
+        <div className="absolute inset-0 overflow-y-auto touch-auto" style={bg}>
+          <div className="min-h-full flex items-center p-5 md:p-12">
+            <div className="w-full max-w-5xl text-stone-200">
+              <div className="text-lime-400 text-xs md:text-sm tracking-[0.5em] font-bold">TANK TACTICAL</div>
+              <h1 className="text-4xl md:text-6xl font-black text-amber-200 leading-none my-3 drop-shadow-[0_3px_0_rgba(0,0,0,.8)]">OPERAÇÃO<br />RESGATE</h1>
+              <p className="text-sm md:text-base text-stone-300 mb-6 max-w-xl">10 tanques lendários, hordas de zumbis e um esquadrão para resgatar. Jogue sozinho, com um amigo no mesmo aparelho, em duelo de tela dividida ou online pelo link.</p>
+              <div className="grid sm:grid-cols-2 gap-3 max-w-3xl">
+                {MODES.map((m) => (
+                  <button key={m.id} disabled={!assets} onClick={() => pickMode(m.id)}
+                    className="group text-left rounded-xl border-2 p-4 bg-black/65 hover:bg-stone-900/90 transition disabled:opacity-50 flex items-center gap-4"
+                    style={{ borderColor: m.col + '99' }}>
+                    <span className="text-4xl">{m.icon}</span>
+                    <span>
+                      <span className="block font-black text-xl tracking-wide" style={{ color: m.col }}>{m.title}</span>
+                      <span className="block text-xs text-stone-400">{m.sub}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="mt-5 text-xs text-stone-400 flex flex-wrap gap-x-4 gap-y-1">
+                <span>{touch ? '📱 Controles de toque ativados' : '⌨️ Teclado e mouse'}</span>
+                <span>🎮 Controles de videogame funcionam automaticamente</span>
+                {error && <span className="text-red-300">Erro ao carregar a arte</span>}
+                {!assets && !error && <span className="animate-pulse">Carregando arte…</span>}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------ GARAGEM */}
+      {screen === 'garage' && (
+        <div className="absolute inset-0 overflow-y-auto touch-auto" style={bg}>
+          <div className="min-h-full flex items-center p-4 md:p-10">
+            <div className="w-full max-w-6xl mx-auto text-stone-200 grid lg:grid-cols-[1fr_1.25fr] gap-6 items-start">
+              <div className="space-y-4">
+                <button onClick={toMenu} className="text-sm text-stone-400 underline">← menu</button>
+                <div>
+                  <div className="text-xs tracking-[0.4em] font-black" style={{ color: modeInfo.col }}>{modeInfo.icon} MODO {modeInfo.title}</div>
+                  <h2 className="text-3xl md:text-4xl font-black text-amber-200 mt-1">{invite ? 'CONVITE PARA JOGAR' : two ? 'ESCOLHAM SEUS TANQUES' : 'ESCOLHA SEU TANQUE'}</h2>
+                  <p className="text-sm text-stone-300 mt-2">
+                    {invite ? <>Você foi convidado para a sala <b className="text-amber-200 tracking-widest">{invite}</b>. Escolha seu tanque e entre na missão.</>
+                      : mode === 'versus' ? 'Duelo em tela dividida: destrua o tanque rival 5 vezes. Zumbis atrapalham os dois!'
+                      : mode === 'coop' ? 'Os dois tanques no mesmo mapa, cada um na sua metade da tela. Protejam-se: se um cair, volta em 8 s.'
+                      : mode === 'online' ? 'Escolha seu tanque e crie uma sala (ou entre com um código).'
+                      : 'Destrua os 3 ninhos, resgate o esquadrão e escolte-o até a extração no norte.'}
+                  </p>
+                </div>
+                <ControlsHelp mode={mode} touch={touch} />
+                <div className="flex flex-wrap gap-3">
+                  {mode === 'online'
+                    ? <button className={green} disabled={!assets} onClick={() => setScreen('lobby')}>{invite ? 'ENTRAR NA SALA ▶' : 'CONTINUAR ▶'}</button>
+                    : <button className={green} disabled={!assets} onClick={startLocal}>{assets ? 'INICIAR ▶' : 'CARREGANDO…'}</button>}
+                </div>
+                {touch && two && portrait && <p className="text-xs text-amber-300">↻ Gire o aparelho na horizontal para jogarem lado a lado.</p>}
+              </div>
+              <Garage kinds={kinds} setKind={setKind} players={two ? 2 : 1} active={two ? active : 0} setActive={setActive} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------ LOBBY ONLINE */}
+      {screen === 'lobby' && (
+        <div className="absolute inset-0 overflow-y-auto touch-auto" style={bg}>
+          <div className="min-h-full flex items-center p-4 md:p-10">
+            <div className="w-full max-w-xl mx-auto text-stone-200 bg-black/50 rounded-2xl border border-sky-800/60 p-5">
+              <div className="mb-3 text-xs text-stone-400">Seu tanque: <b className="text-amber-200">{(TANKS as any)[kinds[0]]?.name}</b></div>
+              <OnlineLobby kind={kinds[0]} initialCode={invite} onStart={startOnline} onBack={() => { setInvite(null); clearUrl(); setScreen('garage'); }} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------ EM JOGO */}
+      {inGame && !end && (
+        <div className="absolute top-2 right-2 flex gap-2 z-20">
+          <button onClick={toggleMute} title="Som [M]" className="w-12 h-12 rounded-lg bg-gradient-to-b from-stone-700 to-stone-900 border-2 border-stone-400/60 text-white text-xl shadow-lg">{muted ? '🔇' : '🔊'}</button>
+          <button onClick={() => game.current?.togglePause()} title="Pausa [P]" className="w-12 h-12 rounded-lg bg-gradient-to-b from-stone-700 to-stone-900 border-2 border-stone-400/60 text-white text-lg font-black shadow-lg">{paused ? '▶' : 'II'}</button>
+        </div>
+      )}
+      {inGame && touch && !end && !paused && <TouchControls layout={split ? 'split' : 'full'} />}
+      {inGame && touch && split && portrait && !end && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/85 text-center p-6">
+          <div><div className="text-6xl mb-3">↻</div><div className="text-xl font-black text-amber-200">GIRE O APARELHO</div><div className="text-sm text-stone-300 mt-1">No modo 2 jogadores, cada um usa uma metade da tela na horizontal.</div></div>
+        </div>
+      )}
+      {inGame && paused && !end && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/40 p-4">
+          <div className="text-center p-6 md:p-8 bg-black/85 border-2 border-stone-500 rounded-xl max-w-lg w-full">
+            <h2 className="text-3xl text-amber-200 font-black mb-2">PAUSADO</h2>
+            {cfg.mode === 'online' && <p className="text-xs text-sky-300 mb-3">No modo online a partida continua rodando para o parceiro.</p>}
+            <div className="mb-4 text-left"><ControlsHelp mode={cfg.mode} touch={touch} /></div>
+            <div className="flex flex-wrap gap-3 justify-center">
+              <button className={green} onClick={() => game.current?.togglePause()}>CONTINUAR</button>
+              {cfg.mode !== 'online' && <button className={gray} onClick={restart}>REINICIAR</button>}
+              <button className={gray} onClick={toMenu}>MENU</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {inGame && end && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/65 p-4">
+          {end.mode === 'versus' ? (
+            <div className="text-center p-8 bg-black/90 border-2 rounded-xl min-w-[300px]" style={{ borderColor: ['#ffd84a', '#6fd3ff'][end.winner] || '#aaa' }}>
+              <div className="text-xs tracking-[0.4em] text-stone-400 font-black">⚔️ VERSUS</div>
+              <h2 className="text-4xl font-black my-3" style={{ color: ['#ffd84a', '#6fd3ff'][end.winner] }}>{end.names?.[end.winner] || 'J?'} VENCEU!</h2>
+              <div className="text-5xl font-black text-white mb-6">{end.frags?.[0]} <span className="text-stone-500">×</span> {end.frags?.[1]}</div>
+              <div className="flex gap-3 justify-center"><button className={green} onClick={restart}>REVANCHE</button><button className={gray} onClick={toGarage}>TROCAR TANQUES</button><button className={gray} onClick={toMenu}>MENU</button></div>
+            </div>
+          ) : end.disconnected ? (
+            <div className="text-center p-8 bg-black/90 border-2 border-red-600 rounded-xl">
+              <h2 className="text-3xl font-black text-red-400 mb-3">CONEXÃO PERDIDA</h2>
+              <p className="text-stone-300 mb-6">O anfitrião saiu da partida ou a rede caiu.</p>
+              <button className={green} onClick={toMenu}>MENU</button>
+            </div>
+          ) : (
+            <div className={`text-center p-8 bg-black/90 border-2 rounded-xl min-w-[320px] ${end.result === 'victory' ? 'border-lime-500' : 'border-red-600'}`}>
+              <div className="text-xs tracking-[0.4em] text-stone-400 font-black">{MODES.find((m) => m.id === end.mode)?.icon} {MODES.find((m) => m.id === end.mode)?.title}</div>
+              <h2 className={`text-4xl font-black my-3 ${end.result === 'victory' ? 'text-lime-400' : 'text-red-500'}`}>{end.result === 'victory' ? 'MISSÃO CUMPRIDA' : 'MISSÃO FALHOU'}</h2>
+              <div className="text-stone-200 text-left space-y-1 mb-6">
+                <div>Tanque: <b className="text-amber-200">{end.tank}</b></div>
+                <div>Pontuação: <b className="text-amber-300">{end.score}</b></div>
+                <div>Tempo: {Math.floor(end.timeSeconds / 60)}m {end.timeSeconds % 60}s</div>
+                <div>Inimigos abatidos: {end.kills}</div>
+                <div>Aliados vivos: {end.rescued}/5</div>
+              </div>
+              <div className="flex flex-wrap gap-3 justify-center">
+                {end.mode !== 'online' && <button className={green} onClick={restart}>JOGAR NOVAMENTE</button>}
+                <button className={gray} onClick={toGarage}>TROCAR TANQUE</button>
+                <button className={gray} onClick={toMenu}>MENU</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,16 @@
+# Cloudflare Worker da API do jogo
+# 1) npx wrangler d1 create tank-game-db      -> copie o database_id abaixo
+# 2) npx wrangler d1 execute tank-game-db --file=./schema.sql --remote
+# 3) npx wrangler deploy
+name = "tank-game-api"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+# Restrinja ao domínio do seu jogo em produção (ex.: https://seujogo.pages.dev)
+ALLOWED_ORIGIN = "*"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tank-game-db"
+database_id = "COLE-AQUI-O-ID-DO-BANCO"

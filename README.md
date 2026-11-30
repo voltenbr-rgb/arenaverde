@@ -1,0 +1,121 @@
+# 🪖 Operação Resgate — Tank Tactical 2D
+
+Jogo de ação tática 2D com perspectiva isométrica, feito em **HTML5 Canvas** com motor próprio em JavaScript/TypeScript. A interface (menus e garagem) é feita em React com Tailwind.
+
+O projeto foi pensado para ser hospedado de forma estática no **Cloudflare Pages** a partir de um repositório no **GitHub**. A pasta `backend/` traz uma API opcional pronta para **Cloudflare Workers + D1**, com alternativa em **Supabase**.
+
+> Base para novos jogos: o motor, o renderizador de tanques, o áudio e a camada de dados são módulos independentes. Veja **[docs/EXTENDING.md](docs/EXTENDING.md)**.
+
+---
+
+## ✨ Recursos
+
+| Área | O que tem |
+|---|---|
+| **Modos de jogo** | **Solo** (campanha) · **Cooperativo** local em tela dividida · **Versus** em tela dividida (primeiro a 5 abates) · **Online cooperativo** pelo link, conexão direta entre navegadores (WebRTC), sem servidor próprio |
+| **Controles por aparelho** | PC: teclado + mouse; 2 jogadores no mesmo teclado (WASD/1-5 e setas/6-0) com mira automática · Celular/tablet: joystick flutuante, arrastar para mirar, botões grandes, vibração · Gamepads detectados automaticamente |
+| **Otimização** | Qualidade adaptativa (resolução e partículas ajustam ao FPS do aparelho), cache de tanques, terreno em blocos, colisões por grade espacial |
+| **Garagem** | 10 tanques: Merkava Mk.4, M1A2 Abrams, Leopard 2A7, Challenger 2, Leclerc, K2 Black Panther, T-90M, T-72B3, T-14 Armata e Type 99A. Cada um com visual e atributos próprios. |
+| **Renderização do tanque** | 3D procedural em camadas, com câmera rígida (proporção constante em qualquer direção). Esteiras com rodas verticais animadas. Torre independente. Cache por direção, em que o tanque inteiro custa cerca de 0,4 ms por quadro. |
+| **Armas** | Canhão com explosão em área e recarga de 2,5 s. Metralhadora com 20 s de disparo e 10 s de recarga. Fumaça [E], míssil guiado [R], mina [F], morteiro [C] e foguetes [Q] coletáveis. |
+| **Equipamento visível** | Casulo de foguetes, lançador de mísseis, lançadores de fumaça e morteiro aparecem montados na torre enquanto houver munição. |
+| **Mundo** | Mapa de 3200×3200 com terreno pré-renderizado em blocos. Estrada, crateras, rastros e sangue ficam gravados no chão. Árvores derrubáveis com queda em pseudo-3D, que depois somem deixando um toco. |
+| **Inimigos e aliados** | 4 tipos de zumbi (comum, corredor, brutamonte e cuspidor). Ninhos que geram zumbis. 5 soldados aliados que acompanham o tanque e atiram. |
+| **Missão (Fase 1)** | Destruir 3 ninhos → resgatar o esquadrão → escoltar até a extração no norte. |
+| **Áudio** | 100% sintetizado com Web Audio, sem arquivos de som: motor, armas, explosões, árvores e ambiente. |
+| **HUD** | Blindagem e escudo, metralhadora, canhão, progresso da fase, barra tática com recargas, minimapa, seta para o objetivo e avisos na tela. |
+| **Dados** | `GameStateAPI` com eventos e um resumo da partida em JSON. Funciona offline (localStorage) e passa a enviar ao servidor quando `VITE_API_URL` estiver definida. |
+
+## 🎮 Controles
+
+**Online:** no menu, escolha **ONLINE** → **CRIAR SALA** e envie o link (copiar, compartilhar ou WhatsApp). Quem abre o link (`?sala=CÓDIGO`) escolhe o tanque e entra direto, no PC ou no celular.
+
+**2 jogadores no mesmo PC:** J1 `WASD` · `Espaço` canhão · `Shift esq.` metralhadora · `Q/E` girar torre · `1–5` táticos. J2 `Setas` · `Enter` canhão · `Shift dir.` metralhadora · `, .` girar torre · `6–0` táticos. A torre mira sozinha quando não é girada.
+
+**Celular:** joystick à esquerda (o tanque vai para onde você aponta), arraste à direita para mirar (solte = mira automática), botões 💥 canhão, 🔫 metralhadora e táticos. Em 2 jogadores no mesmo aparelho, cada um usa uma metade (joystick + 💥 + 🔫 + ★ especial).
+
+**Solo no PC:**
+
+| Tecla | Ação |
+|---|---|
+| `W A S D` / setas | Acelerar, ré e girar o casco |
+| Mouse | Mirar a torre |
+| Botão esquerdo | Canhão principal |
+| Botão direito (segurar) | Metralhadora pesada |
+| `Q` | Salva de 6 foguetes (precisa achar o lança-foguetes no mapa) |
+| `E` / `R` / `F` / `C` | Fumaça / míssil / mina / morteiro |
+| `P` ou `Esc` | Pausa |
+| `M` | Liga e desliga o som |
+
+## 🚀 Começando
+
+Requisitos: Node.js 20 ou superior.
+
+    npm install
+    npm run dev        # servidor local com recarga automática
+    npm run build      # gera dist/index.html (arquivo único, com a arte embutida)
+    npm run preview    # serve a pasta dist/ localmente
+
+Para conectar a API, copie `.env.example` para `.env` e defina `VITE_API_URL`. Sem essa variável o jogo funciona offline.
+
+## ☁️ Deploy (GitHub + Cloudflare Pages)
+
+1. Suba o repositório para o GitHub.
+2. No Cloudflare, vá em **Workers & Pages → Create → Pages → Connect to Git** e escolha o repositório.
+3. Configure o build:
+   - **Framework preset:** None (ou Vite)
+   - **Build command:** `npm run build`
+   - **Build output directory:** `dist`
+   - **Variável de ambiente (opcional):** `VITE_API_URL`, com a URL do seu Worker
+4. Cada `git push` na branch `main` publica uma nova versão.
+
+Detalhes, domínio próprio e o workflow alternativo pelo GitHub Actions estão em **[docs/DEPLOY.md](docs/DEPLOY.md)**. A API (Worker + D1) está documentada em **[docs/BACKEND.md](docs/BACKEND.md)**.
+
+## 🗂️ Estrutura
+
+    .
+    ├── index.html                  # página única (título e metadados)
+    ├── public/_headers             # cabeçalhos de segurança e cache do Cloudflare Pages
+    ├── .env.example                # VITE_API_URL
+    ├── src/
+    │   ├── main.tsx                # ponto de entrada React
+    │   ├── App.tsx                 # telas: menu/garagem, pausa, fim de jogo, botões de som e pausa
+    │   ├── index.css               # Tailwind
+    │   ├── vite-env.d.ts           # tipos das variáveis VITE_*
+    │   ├── components/
+    │   │   ├── TankPreview.tsx     # prévia animada ou miniatura do tanque (usa o renderizador do jogo)
+    │   │   ├── Garage.tsx          # garagem (abas J1/J2 nos modos de 2 jogadores)
+    │   │   ├── OnlineLobby.tsx     # criar/entrar em sala, link de convite
+    │   │   ├── TouchControls.tsx   # joysticks e botões de toque (1 ou 2 jogadores)
+    │   │   └── ControlsHelp.tsx    # ajuda de controles por modo e aparelho
+    │   ├── assets/                 # arte 2D (terreno, árvores, objetos, zumbis, soldados, tela inicial)
+    │   └── game/                   # ===== MOTOR (independente do React) =====
+    │       ├── engine.ts           # classe Game: jogadores, modos, loop, física, IA, armas, missão, rede
+    │       ├── input.ts            # entrada unificada: teclado/mouse, 2 layouts, gamepad, toque, rede
+    │       ├── net.ts              # P2P WebRTC (PeerJS): salas, link de convite, envio de mensagens
+    │       ├── render.ts           # pipeline de desenho, mundo e HUD (anexado ao Game.prototype)
+    │       ├── tank.ts             # TankRenderer: câmera rígida, camadas 3D, cache, esteiras, equipamentos
+    │       ├── tankdefs.ts         # catálogo dos 10 tanques (atributos e parâmetros visuais)
+    │       ├── ground.ts           # estrada, terreno em blocos, marcas permanentes no chão
+    │       ├── assets.ts           # carregamento, recorte do fundo magenta, fatiamento e escala dos sprites
+    │       ├── audio.ts            # Sound: efeitos e motor sintetizados (Web Audio)
+    │       └── GameStateAPI.ts     # eventos e persistência (localStorage + REST)
+    ├── backend/
+    │   ├── worker/                 # Cloudflare Worker + D1 (API REST de partidas e ranking)
+    │   └── supabase/schema.sql     # alternativa em PostgreSQL com segurança por linha (RLS)
+    ├── docs/
+    │   ├── ARCHITECTURE.md         # como o motor funciona por dentro
+    │   ├── EXTENDING.md            # receitas: novo tanque, arma, inimigo, coletável, fase
+    │   ├── BACKEND.md              # contrato de dados, eventos, API
+    │   └── DEPLOY.md               # GitHub, Cloudflare Pages, domínio, Actions
+    └── .github/workflows/deploy.yml.example   # deploy alternativo via GitHub Actions
+
+## 🧱 Stack
+
+- **Motor:** Canvas 2D puro, sem bibliotecas de jogo. Os arquivos em `src/game/` não importam React.
+- **Interface:** React 19, Tailwind 4 e Vite 7. O plugin `vite-plugin-singlefile` gera um único `index.html`.
+- **Backend opcional:** Cloudflare Workers + D1 (SQLite) ou Supabase (PostgreSQL).
+
+## 📄 Licença e arte
+
+O código pode ser usado como base para seus jogos. A arte em `src/assets/` foi gerada por IA para este projeto. Os tanques e efeitos são desenhados por código.
