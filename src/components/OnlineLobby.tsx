@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Net, makeRoomCode, roomLink } from '../game/net';
 import { TANKS } from '../game/tank';
 
-export type OnlineStart = { role: 'host' | 'client'; net: Net; seed: number; kinds: string[] };
+export type OnlineStart = { role: 'host' | 'client'; net: Net; seed: number; kinds: string[]; mission?: string };
 
 // Sala online: o anfitrião cria e compartilha o link; o convidado entra pelo link (?sala=CÓDIGO)
 // ou digitando o código. Quando os dois conectam, a partida começa automaticamente.
-export default function OnlineLobby({ kind, initialCode, onStart, onBack }: { kind: string; initialCode?: string | null; onStart: (s: OnlineStart) => void; onBack: () => void }) {
+export default function OnlineLobby({ kind, mission, initialCode, onStart, onBack }: { kind: string; mission?: string; initialCode?: string | null; onStart: (s: OnlineStart) => void; onBack: () => void }) {
   const [status, setStatus] = useState<'idle' | 'creating' | 'waiting' | 'joining' | 'starting' | 'error'>('idle');
   const [code, setCode] = useState(''); const [link, setLink] = useState(''); const [err, setErr] = useState('');
   const [input, setInput] = useState(initialCode || ''); const [copied, setCopied] = useState(false);
@@ -27,8 +27,8 @@ export default function OnlineLobby({ kind, initialCode, onStart, onBack }: { ki
       if (m?.type !== 'hello') return;
       off(); setStatus('starting');
       const seed = (Math.random() * 1e9) | 0, kinds = [kind, (TANKS as any)[m.kind] ? m.kind : 'abrams'];
-      net.send({ type: 'start', seed, kinds });
-      setTimeout(() => begin({ role: 'host', net, seed, kinds }), 150);
+      net.send({ type: 'start', seed, kinds, mission });
+      setTimeout(() => begin({ role: 'host', net, seed, kinds, mission }), 150);
     });
   }
   async function join(raw: string) {
@@ -39,7 +39,7 @@ export default function OnlineLobby({ kind, initialCode, onStart, onBack }: { ki
     try { await net.join(c); } catch (e) { return fail(e); }
     const off = net.on('message', (m: any) => {
       if (m?.type === 'full') { off(); fail('Sala cheia: já há dois jogadores.'); }
-      if (m?.type === 'start') { off(); setStatus('starting'); begin({ role: 'client', net, seed: m.seed, kinds: m.kinds }); }
+      if (m?.type === 'start') { off(); setStatus('starting'); begin({ role: 'client', net, seed: m.seed, kinds: m.kinds, mission: m.mission }); }
     });
     net.send({ type: 'hello', kind });
   }

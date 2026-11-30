@@ -6,6 +6,7 @@ import { Sound } from './game/audio';
 import { isTouchDevice } from './game/input';
 import { roomFromUrl } from './game/net';
 import { TANKS } from './game/tank';
+import { MISSION_LIST, getMission } from './game/missions';
 import Garage from './components/Garage';
 import ControlsHelp from './components/ControlsHelp';
 import OnlineLobby, { type OnlineStart } from './components/OnlineLobby';
@@ -35,6 +36,8 @@ export default function App() {
   const [mode, setMode] = useState<Mode>(urlRoom ? 'online' : 'solo');
   const [kinds, setKinds] = useState<string[]>(() => { try { const k = JSON.parse(LS.get('tanks') || '[]'); if (k.length === 2) return k; } catch { /* */ } return [LS.get('tank') || 'merkava', 'abrams']; });
   const [active, setActive] = useState(0);
+  const [mission, setMissionState] = useState<string>(() => getMission(LS.get('mission')).id);
+  const setMission = (id: string) => { setMissionState(id); LS.set('mission', id); };
   const [cfg, setCfg] = useState<any>(null);
   const [gameKey, setGameKey] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -67,8 +70,8 @@ export default function App() {
 
   const setKind = (i: number, id: string) => setKinds((k) => { const n = [...k]; n[i] = id; LS.set('tanks', JSON.stringify(n)); LS.set('tank', n[0]); return n; });
   const pickMode = (m: Mode) => { setMode(m); setActive(0); setScreen('garage'); };
-  const startLocal = () => { Sound.init(); setEnd(null); setPaused(false); setCfg({ mode, kinds: mode === 'solo' ? [kinds[0]] : kinds, role: 'local' }); setGameKey((k) => k + 1); setScreen('game'); };
-  const startOnline = (s: OnlineStart) => { Sound.init(); setEnd(null); setPaused(false); setInvite(null); setCfg({ mode: 'online', role: s.role, net: s.net, seed: s.seed, kinds: s.kinds }); setGameKey((k) => k + 1); setScreen('game'); };
+  const startLocal = () => { Sound.init(); setEnd(null); setPaused(false); setCfg({ mode, kinds: mode === 'solo' ? [kinds[0]] : kinds, role: 'local', mission }); setGameKey((k) => k + 1); setScreen('game'); };
+  const startOnline = (s: OnlineStart) => { Sound.init(); setEnd(null); setPaused(false); setInvite(null); setCfg({ mode: 'online', role: s.role, net: s.net, seed: s.seed, kinds: s.kinds, mission: s.mission }); setGameKey((k) => k + 1); setScreen('game'); };
   const clearUrl = () => { try { const u = new URL(location.href); if (u.searchParams.has('sala')) { u.searchParams.delete('sala'); history.replaceState(null, '', u.toString()); } } catch { /* */ } };
   const toMenu = () => { cfg?.net?.close(); setCfg(null); setEnd(null); setPaused(false); Sound.setPaused(false); Sound.setEngineActive(false); setInvite(null); clearUrl(); setScreen('menu'); };
   const toGarage = () => { cfg?.net?.close(); setCfg(null); setEnd(null); setPaused(false); Sound.setEngineActive(false); setScreen('garage'); };
@@ -143,9 +146,25 @@ export default function App() {
                       : mode === 'versus' ? 'Duelo em tela dividida: destrua o tanque rival 5 vezes. Zumbis atrapalham os dois!'
                       : mode === 'coop' ? 'Os dois tanques no mesmo mapa, cada um na sua metade da tela. Protejam-se: se um cair, volta em 8 s.'
                       : mode === 'online' ? 'Escolha seu tanque e crie uma sala (ou entre com um código).'
-                      : 'Destrua os 3 ninhos, resgate o esquadrão e escolte-o até a extração no norte.'}
+                      : getMission(mission).desc}
                   </p>
                 </div>
+                {/* Escolha da missão (no online, quem cria a sala escolhe; quem entra pelo convite recebe a do anfitrião) */}
+                {mode !== 'versus' && !invite && (
+                  <div>
+                    <div className="text-xs tracking-[0.3em] font-black text-stone-400 mb-2">MISSÃO</div>
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      {MISSION_LIST.map((m: any) => (
+                        <button key={m.id} onClick={() => setMission(m.id)}
+                          className={`text-left rounded-xl border-2 p-3 transition ${mission === m.id ? 'border-amber-300 bg-amber-300/10' : 'border-stone-600/60 bg-black/40 hover:border-stone-400'}`}>
+                          <div className="text-[10px] font-black tracking-widest text-stone-400">MISSÃO {String(m.n).padStart(2, '0')}</div>
+                          <div className="font-black text-amber-100">{m.icon} {m.name.replace('OPERAÇÃO ', '')}</div>
+                          <div className="text-xs text-stone-300 mt-1 leading-snug">{m.desc}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <ControlsHelp mode={mode} touch={touch} />
                 <div className="flex flex-wrap gap-3">
                   {mode === 'online'
@@ -166,7 +185,7 @@ export default function App() {
           <div className="min-h-full flex items-center p-4 md:p-10">
             <div className="w-full max-w-xl mx-auto text-stone-200 bg-black/50 rounded-2xl border border-sky-800/60 p-5">
               <div className="mb-3 text-xs text-stone-400">Seu tanque: <b className="text-amber-200">{(TANKS as any)[kinds[0]]?.name}</b></div>
-              <OnlineLobby kind={kinds[0]} initialCode={invite} onStart={startOnline} onBack={() => { setInvite(null); clearUrl(); setScreen('garage'); }} />
+              <OnlineLobby kind={kinds[0]} mission={mission} initialCode={invite} onStart={startOnline} onBack={() => { setInvite(null); clearUrl(); setScreen('garage'); }} />
             </div>
           </div>
         </div>

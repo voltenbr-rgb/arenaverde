@@ -8,7 +8,8 @@
 // =====================================================================================
 import { GameStateAPI } from './GameStateAPI';
 import { RenderMethods } from './render';
-import { Ground, ROAD, roadDist, TREE_FALL, TREE_LIE, TREE_FADE } from './ground';
+import { Ground, ROAD, roadDist, setRoad, TREE_FALL, TREE_LIE, TREE_FADE } from './ground';
+import { getMission } from './missions';
 import { TankRenderer, worldLenFor, TANKS, mountPoints } from './tank';
 import { Sound } from './audio';
 import { Input } from './input';
@@ -36,6 +37,7 @@ export class Game {
     if (!cfg || typeof cfg === 'string') cfg = { mode: 'solo', kinds: [cfg || 'merkava'] };
     this.cfg = cfg; this.mode = cfg.mode || 'solo'; this.role = cfg.role || 'local'; this.net = cfg.net || null; this.touch = !!cfg.touch;
     this.versus = this.mode === 'versus'; this.seed = cfg.seed ?? ((Math.random() * 1e9) | 0);
+    this.mission = getMission(this.versus ? 'resgate' : cfg.mission); // missão escolhida (versus usa o mapa da 1)
     this.A = assets; this.ground = new Ground(assets, W);
     this.c = canvas; this.ctx = canvas.getContext('2d');
     this.input = new Input(canvas);
@@ -104,27 +106,28 @@ export class Game {
     this.bullets = []; this.shells = []; this.parts = []; this.smokes = []; this.mines = []; this.mortars = []; this.missiles = []; this.enemyShots = [];
     this.zombies = []; this.allies = []; this.props = []; this.nests = []; this.decor = []; this.rocks = [];
     this.rockets = []; this.grenades = []; this.pickups = []; this.fallingTrees = [];
-    const starts = this.versus ? [[2900, 2900, -Math.PI * 0.75], [330, 330, Math.PI * 0.25]] : [[2900, 2900, -Math.PI * 0.75], [2980, 2790, -Math.PI * 0.75]];
+    const M = this.mission; setRoad(M.road);
+    const starts = this.versus ? [[2900, 2900, -Math.PI * 0.75], [330, 330, Math.PI * 0.25]] : M.start;
     this.starts = starts;
     for (const p of this.players) {
       const [x, y, a] = starts[p.i]; p.t = newTank(x, y, a); p.tac = TAC_DEF(); p.salvo = null; p.alive = true; p.respawnT = 0; p.frags = 0; p.toast = null; p.gone = false;
       p.cam = { x: x - y, y: (x + y) / 2 }; p.aimW = { x: x + Math.cos(a) * 300, y: y + Math.sin(a) * 300 }; p.aimAng = a; p.manualT = 0; p.atT = 0; p.target = null; p.tgt = null;
     }
     if (!this.versus) {
-      [[2200, 2340], [1500, 1300], [700, 850]].forEach(([x, y]) => this.nests.push({ x, y, hp: 300, max: 300, spawn: 0, r: 50 }));
-      for (let i = 0; i < 5; i++) this.allies.push({ x: 1250 - i * 22, y: 1150 + i * 18, hp: 60, a: -Math.PI * 0.75, cd: rnd(0, 1), freed: false, walk: 0, v: i % 4 });
+      M.nests.forEach(([x, y]) => this.nests.push({ x, y, hp: M.nestHp, max: M.nestHp, spawn: 0, r: 50 }));
+      if (M.allies) for (let i = 0; i < 5; i++) this.allies.push({ x: 1250 - i * 22, y: 1150 + i * 18, hp: 60, a: -Math.PI * 0.75, cd: rnd(0, 1), freed: false, walk: 0, v: i % 4 });
     }
-    this.extract = { x: 250, y: 250 };
-    this.ground.setup(this.nests, this.extract); this._fr = 0;
+    this.extract = { ...M.extract };
+    this.ground.setup(this.nests, this.extract, M.theme); this._fr = 0;
     // ---- cenário (determinístico pela semente)
-    const blocked = (x, y, m = 0) => this.nests.some((n) => dist(n, { x, y }) < 180 + m) || dist(this.extract, { x, y }) < 240 || starts.some(([sx, sy]) => dist({ x: sx, y: sy }, { x, y }) < 160) || dist({ x: 1250, y: 1150 }, { x, y }) < 150;
-    for (let i = 0; i < 320 && this.props.length < 170; i++) { const x = rnd(0, W), y = rnd(0, W); if (roadDist(x, y) < 125 || blocked(x, y)) continue; this.props.push({ type: 'tree', v: (RNG() * 4) | 0, x, y, r: 22, s: rnd(0.75, 1.2), state: 'standing', fallT: 0, fallWorldAngle: 0, thp: 0 }); }
+    const blocked = (x, y, m = 0) => this.nests.some((n) => dist(n, { x, y }) < 180 + m) || dist(this.extract, { x, y }) < 240 || starts.some(([sx, sy]) => dist({ x: sx, y: sy }, { x, y }) < 160) || (M.allies && dist({ x: 1250, y: 1150 }, { x, y }) < 150);
+    for (let i = 0; i < M.trees * 2.4 && this.props.length < M.trees; i++) { const x = rnd(0, W), y = rnd(0, W); if (roadDist(x, y) < 125 || blocked(x, y)) continue; this.props.push({ type: 'tree', v: (RNG() * 4) | 0, x, y, r: 22, s: rnd(0.75, 1.2), state: 'standing', fallT: 0, fallWorldAngle: 0, thp: 0 }); }
     for (let i = 0; i < 900; i++) { const x = rnd(-700, W + 700), y = rnd(-700, W + 700); if (x > -40 && x < W + 40 && y > -40 && y < W + 40) continue; this.decor.push({ v: (RNG() * 4) | 0, x, y, s: rnd(0.8, 1.3), decor: true }); }
     const DEF = { sand: { i: 0, r: 30, hp: 45, crush: true }, barrel: { i: 1, r: 16, hp: 30, crush: true }, crate: { i: 2, r: 26, hp: 40, crush: true }, barrier: { i: 3, r: 28, hp: 170 }, hog: { i: 4, r: 24, hp: 130 } };
     const addProp = (type, x, y) => { if (x < 60 || y < 60 || x > W - 60 || y > W - 60) return; this.props.push({ type, ...DEF[type], x, y, s: 1, flip: RNG() < 0.5 }); };
-    for (let i = 0; i < 46; i++) { const rp = ROAD[(RNG() * ROAD.length) | 0]; const side = RNG() < 0.5 ? -1 : 1, off = side * rnd(140, 240), a = rnd(0, 6.28); const x = rp.x + off * 0.7, y = rp.y - off * 0.7; if (blocked(x, y, -60)) continue; const types = ['sand', 'sand', 'barrel', 'barrel', 'crate', 'barrier', 'hog']; const n = 1 + ((RNG() * 3) | 0); for (let k = 0; k < n; k++) addProp(types[(RNG() * types.length) | 0], x + Math.cos(a + k * 2) * rnd(20, 60), y + Math.sin(a + k * 2) * rnd(20, 60)); }
+    for (let i = 0; i < M.props; i++) { const rp = ROAD[(RNG() * ROAD.length) | 0]; const side = RNG() < 0.5 ? -1 : 1, off = side * rnd(140, 240), a = rnd(0, 6.28); const x = rp.x + off * 0.7, y = rp.y - off * 0.7; if (blocked(x, y, -60)) continue; const types = ['sand', 'sand', 'barrel', 'barrel', 'crate', 'barrier', 'hog']; const n = 1 + ((RNG() * 3) | 0); for (let k = 0; k < n; k++) addProp(types[(RNG() * types.length) | 0], x + Math.cos(a + k * 2) * rnd(20, 60), y + Math.sin(a + k * 2) * rnd(20, 60)); }
     this.nests.forEach((n, ni) => { for (let k = 0; k < 8; k++) { const a = k * 0.8 + ni, d = 200 + rnd(-10, 25); addProp(k % 3 === 0 ? 'barrel' : k % 3 === 1 ? 'sand' : 'hog', n.x + Math.cos(a) * d, n.y + Math.sin(a) * d); } });
-    [[2700, 2600, 'rocket'], [2060, 2140, 'supply'], [1850, 1620, 'rocket'], [2300, 1720, 'rocket'], [1300, 1240, 'supply'], [1620, 2220, 'supply'], [960, 1080, 'rocket'], [560, 640, 'supply']]
+    M.pickups
       .forEach(([x, y, type], id) => this.pickups.push({ id, x, y, type, t: rnd(0, 6), off: 0 }));
     this.pickupList = this.pickups.slice();
     this.props = this.props.filter((p) => this.pickups.every((k) => dist(k, p) > (p.type === 'tree' ? 80 : 95)));
@@ -137,7 +140,7 @@ export class Game {
     for (let i = 0; i < 110; i++) this.rocks.push({ x: rnd(0, W), y: rnd(0, W), s: rnd(0.5, 1.5), v: (RNG() * 3) | 0 });
     RNG = Math.random; // jogabilidade volta a usar aleatório comum
     this.waveT = this.versus ? 20 : 9; this.wave = 0; this.progress = 0; this.fragGoal = VERSUS_FRAGS;
-    this.phase = this.versus ? `VERSUS · primeiro a ${VERSUS_FRAGS} abates` : 'Destrua os ninhos';
+    this.phase = this.versus ? `VERSUS · primeiro a ${VERSUS_FRAGS} abates` : M.allies ? 'Destrua os ninhos' : `Destrua as casas dos zumbis (0/${M.nests.length})`;
     this.paused = false; this.over = false; Sound.setEngineActive(true); Sound.setPaused(false);
     this.setCur(this.players[this.locals[0]]);
   }
@@ -316,7 +319,7 @@ export class Game {
     this.e({ k: 'over', res, w: this.winner }); this.flushNet();
     const me = this.players[this.locals[0]];
     const tankName = this.locals.length > 1 ? this.players.map((p) => p.stats.name).join(' + ') : me.stats.name;
-    const payload = GameStateAPI.buildPayload({ score: this.score, time: this.t, kills: this.kills, rescued: this.allies.filter((a) => a.hp > 0).length, result: res, tank: tankName, mission: this.versus ? 'Versus' : 'Operação Resgate' });
+    const payload = GameStateAPI.buildPayload({ score: this.score, time: this.t, kills: this.kills, rescued: this.allies.filter((a) => a.hp > 0).length, result: res, tank: tankName, mission: this.versus ? 'Versus' : this.mission.name });
     if (!this.versus) GameStateAPI.submit(payload).catch(() => {});
     GameStateAPI.emit(res === 'victory' ? 'onMissionComplete' : 'onPlayerDeath', { ...payload, mode: this.mode, winner: this.winner, frags: this.players.map((p) => p.frags), names: this.players.map((p) => p.name) });
   }
@@ -517,6 +520,13 @@ export class Game {
     this.zombies = this.zombies.filter((z) => z.hp > 0);
     // objetivos
     if (this.versus || this.over) return;
+    if (!this.mission.allies) {
+      // Missão de destruição: vence ao derrubar todas as casas dos zumbis
+      const tot = this.nests.length; this.progress = (tot - nestsLeft) / tot;
+      this.phase = `Destrua as casas dos zumbis (${tot - nestsLeft}/${tot})`;
+      if (nestsLeft === 0) { this.addScore(3000); this.finish('victory'); }
+      return;
+    }
     const freed = this.allies.filter((a) => a.freed && a.hp > 0).length, living = this.allies.filter((a) => a.hp > 0).length;
     if (living === 0) return this.finish('defeat');
     const near = this.nearestPlayer(this.extract); const dEx = near ? dist(near.t, this.extract) : 9999;

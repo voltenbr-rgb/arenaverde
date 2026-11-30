@@ -91,7 +91,7 @@ export class Input {
       const rot = (this.any(L.rotR) ? 1 : 0) - (this.any(L.rotL) ? 1 : 0);
       if (rot) { c.aimMode = 'rot'; c.rot = rot; }
       for (const code of this.pressed) if (L.tac[code]) c.tac.push(L.tac[code]);
-      if (ctrl === 'kbm') { c.aimMode = 'screen'; c.sx = this.mouse.sx; c.sy = this.mouse.sy; c.fireL = this.mouse.l || this.keys.Space; c.fireR = this.mouse.r || this.keys.ShiftLeft; }
+      if (ctrl === 'kbm') { c.aimMode = 'screen'; c.sx = this.mouse.sx; c.sy = this.mouse.sy; c.fireL = this.mouse.r || this.keys.Space; c.fireR = this.mouse.l || this.keys.ShiftLeft; } // mouse: esquerdo = metralhadora, direito = canhão
     }
     if (ctrl === 'touch' || ctrl === 'touchL' || ctrl === 'touchR') {
       const T = TouchState.p[ctrl === 'touchR' ? 1 : 0];

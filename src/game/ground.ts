@@ -8,28 +8,33 @@ export const TREE_FALL = 1.5, TREE_LIE = 2.5, TREE_FADE = 1.3;
 // A operação começa no sudeste e avança para o noroeste (para cima na projeção isométrica).
 export const ROAD_WP = [[3140, 3140], [2780, 2820], [2500, 2640], [2200, 2340], [1950, 1950], [1650, 1500], [1500, 1300], [1150, 1100], [800, 900], [700, 850], [450, 500], [250, 250]];
 function cr(p0, p1, p2, p3, t) { const t2 = t * t, t3 = t2 * t; return [0, 1].map(k => 0.5 * ((2 * p1[k]) + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3)); }
-export const ROAD = (() => {
-  const w = ROAD_WP, pts = [];
+// A estrada muda conforme a missão (setRoad). Quem importa ROAD sempre vê a da missão atual.
+const buildRoad = (w) => {
+  const pts = [];
   for (let i = 0; i < w.length - 1; i++) {
     const p0 = w[Math.max(0, i - 1)], p1 = w[i], p2 = w[i + 1], p3 = w[Math.min(w.length - 1, i + 2)];
     const n = Math.max(2, Math.round(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 26));
     for (let s = 0; s < n; s++) { const [x, y] = cr(p0, p1, p2, p3, s / n); pts.push({ x, y }); }
   }
   pts.push({ x: w[w.length - 1][0], y: w[w.length - 1][1] }); return pts;
-})();
+};
+export let ROAD = buildRoad(ROAD_WP);
+export function setRoad(wp) { ROAD = buildRoad(wp || ROAD_WP); }
 export function roadDist(x, y) { let m = 1e9; for (const p of ROAD) { const d = Math.hypot(p.x - x, p.y - y); if (d < m) m = d; } return m; }
 function hash(x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) >>> 0) / 4294967295; }
 const rng = (seed) => { let s = (seed >>> 0) || 1; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; };
 
 export class Ground {
   constructor(A, W) { this.A = A; this.W = W; this.C = 512; this.n = Math.ceil(W / this.C); this.chunks = new Map(); this.pat = null; this.setup([], { x: W - 250, y: W - 250 }); }
-  setup(nests, extract) {
+  // theme: { tint: cor por cima da grama (ex.: mata mais escura), clearings: nº de clareiras de terra }
+  setup(nests, extract, theme = {}) {
+    this.theme = theme;
     this.chunks.clear(); this.lastL = this.lastR = null; this.nests = nests; this.extract = extract;
     const B = this.blobs = [];
     ROAD.forEach((p, i) => { const r = 86 + hash(i, 1) * 36; B.push({ x: p.x, y: p.y, r }); for (let k = 0; k < 2; k++) { const a = hash(i, k + 5) * 6.28, d = r * (0.7 + hash(i, k + 9) * 0.45); B.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, r: 18 + hash(i, k + 12) * 30 }); } });
     nests.forEach((n, i) => { B.push({ x: n.x, y: n.y, r: 140 }); for (let k = 0; k < 7; k++) { const a = k * 0.9 + i, d = 120; B.push({ x: n.x + Math.cos(a) * d, y: n.y + Math.sin(a) * d, r: 40 + hash(i, k) * 30 }); } });
     B.push({ x: extract.x, y: extract.y, r: 210 });
-    for (let i = 0; i < 22; i++) B.push({ x: hash(i, 77) * this.W, y: hash(i, 99) * this.W, r: 50 + hash(i, 5) * 80 });
+    for (let i = 0; i < (theme.clearings ?? 22); i++) B.push({ x: hash(i, 77) * this.W, y: hash(i, 99) * this.W, r: 50 + hash(i, 5) * 80 });
   }
   patterns(g) { if (!this.pat) { this.pat = { grass: g.createPattern(this.A.grass, 'repeat'), dirt: g.createPattern(this.A.dirt, 'repeat') }; } return this.pat; }
   get(i, j, make = true) {
@@ -44,6 +49,7 @@ export class Ground {
     const C = this.C, c = mk(C, C), g = c.getContext('2d'), ox = i * C, oy = j * C, P = this.patterns(g), R = rng(i * 7919 + j * 104729 + 3);
     g.translate(-ox, -oy);
     g.fillStyle = P.grass; g.fillRect(ox, oy, C, C);
+    if (this.theme && this.theme.tint) { g.fillStyle = this.theme.tint; g.fillRect(ox, oy, C, C); } // tom do terreno da missão
     // variação tonal ampla
     for (let k = 0; k < 9; k++) { const x = ox + R() * C, y = oy + R() * C, r = 90 + R() * 160, dark = R() < 0.6; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, dark ? 'rgba(8,16,6,.34)' : 'rgba(150,160,70,.16)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
     // máscara de terra

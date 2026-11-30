@@ -21,7 +21,7 @@ O projeto foi pensado para ser hospedado de forma estática no **Cloudflare Page
 | **Equipamento visível** | Casulo de foguetes, lançador de mísseis, lançadores de fumaça e morteiro aparecem montados na torre enquanto houver munição. |
 | **Mundo** | Mapa de 3200×3200 com terreno pré-renderizado em blocos. Estrada, crateras, rastros e sangue ficam gravados no chão. Árvores derrubáveis com queda em pseudo-3D, que depois somem deixando um toco. |
 | **Inimigos e aliados** | 4 tipos de zumbi (comum, corredor, brutamonte e cuspidor). Ninhos que geram zumbis. 5 soldados aliados que acompanham o tanque e atiram. |
-| **Missão (Fase 1)** | Destruir 3 ninhos → resgatar o esquadrão → escoltar até a extração no norte. |
+| **Missões** | Escolha na garagem. **01 · Resgate:** destruir 3 ninhos → resgatar o esquadrão → escoltar até a extração no norte. **02 · Mata Fechada:** mata densa e mais escura, só uma trilha estreita; destruir as 5 casas dos zumbis escondidas longe dela. Nova missão: veja `src/game/missions.ts` (reaproveita texturas, árvores e objetos). |
 | **Áudio** | Sons gravados em `public/sfx/` (canhão, metralhadora, morteiro, míssil, foguetes, motor, esteira e arrancada). Motor e esteira tocam em loop e acompanham a velocidade. O restante (explosões, árvores, ambiente) e qualquer arquivo que falte são sintetizados com Web Audio. Para trocar um som, substitua o MP3 com o mesmo nome. |
 | **HUD** | Blindagem e escudo, metralhadora, canhão, progresso da fase, barra tática com recargas, minimapa, seta para o objetivo e avisos na tela. |
 | **Dados** | `GameStateAPI` com eventos e um resumo da partida em JSON. Funciona offline (localStorage) e passa a enviar ao servidor quando `VITE_API_URL` estiver definida. |
@@ -58,8 +58,8 @@ As capturas em `src/assets/landing/` foram renderizadas pelo próprio motor, sem
 |---|---|
 | `W A S D` / setas | Acelerar, ré e girar o casco |
 | Mouse | Mirar a torre |
-| Botão esquerdo | Canhão principal |
-| Botão direito (segurar) | Metralhadora pesada |
+| Botão esquerdo (segurar) | Metralhadora pesada |
+| Botão direito | Canhão principal |
 | `Q` | Salva de 6 foguetes (precisa achar o lança-foguetes no mapa) |
 | `E` / `R` / `F` / `C` | Fumaça / míssil / mina / morteiro |
 | `P` ou `Esc` | Pausa |

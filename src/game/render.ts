@@ -297,7 +297,7 @@ export const RenderMethods = {
     g.globalCompositeOperation = 'lighter'; for (let i = 0; i < 7; i++) { const x = s.x + Math.cos(i * 1.9) * 32, y = s.y - 30 + Math.sin(i * 2.4) * 22, r = 5 + Math.sin(this.t * 3 + i) * 1.5; const pg = g.createRadialGradient(x, y, 0, x, y, r * 3); pg.addColorStop(0, 'rgba(190,255,80,.9)'); pg.addColorStop(1, 'rgba(120,220,40,0)'); g.fillStyle = pg; g.beginPath(); g.arc(x, y, r * 3, 0, 7); g.fill(); } g.globalCompositeOperation = 'source-over';
     g.fillStyle = '#0a0406'; g.beginPath(); g.ellipse(s.x, s.y - 36, 17, 12, 0, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#e8e0c0'; for (let i = -3; i <= 3; i++) { g.beginPath(); g.moveTo(s.x + i * 4.4 - 2, s.y - 46); g.lineTo(s.x + i * 4.4, s.y - 38); g.lineTo(s.x + i * 4.4 + 2, s.y - 46); g.fill(); }
     // barra de vida
-    const bw = 76, by = s.y - 102; panel(g, s.x - bw / 2 - 5, by - 14, bw + 10, 26, 6); txt(g, 'NINHO', s.x, by - 3, 10, '#ffd9d0', 'center'); gauge(g, s.x - bw / 2, by + 1, bw, 7, n.hp / n.max, '#ff6a5a', '#b02418');
+    const bw = 76, by = s.y - 102; panel(g, s.x - bw / 2 - 5, by - 14, bw + 10, 26, 6); txt(g, this.mission.allies ? 'NINHO' : 'CASA ZUMBI', s.x, by - 3, 10, '#ffd9d0', 'center'); gauge(g, s.x - bw / 2, by + 1, bw, 7, n.hp / n.max, '#ff6a5a', '#b02418');
   },
 
   drawZombie(g, z, s) {
@@ -380,7 +380,7 @@ export const RenderMethods = {
     { const LW = 322 * sc, LH = 190 * sc;
       const draw = (g) => { g.scale(sc, sc);
     panel(g, 12, 12, 306, 170);
-    txt(g, (this.players.length > 1 ? P.name + ' · ' : 'MISSÃO 01 · ') + this.stats.name, 26, 31, 10, this.players.length > 1 ? P.col : '#9fb070'); txt(g, this.versus ? 'VERSUS' : 'OPERAÇÃO RESGATE', 26, 48, 16, '#f0e6b4');
+    txt(g, (this.players.length > 1 ? P.name + ' · ' : 'MISSÃO ' + String(this.mission.n).padStart(2, '0') + ' · ') + this.stats.name, 26, 31, 10, this.players.length > 1 ? P.col : '#9fb070'); txt(g, this.versus ? 'VERSUS' : this.mission.name, 26, 48, this.mission.name.length > 18 ? 13 : 16, '#f0e6b4');
     txt(g, '▶ ' + this.phase, 26, 66, 11, '#ffd84a', 'left', '600');
     const hpc = t.hp > 55 ? ['#9be85a', '#3f8f1e'] : t.hp > 28 ? ['#ffd24a', '#c27a10'] : ['#ff6a5a', '#b02418'];
     txt(g, 'BLINDAGEM', 26, 87, 10, '#c6cba8'); gauge(g, 108, 78, 198, 11, t.hp / 100, hpc[0], hpc[1]); txt(g, Math.max(0, Math.round(t.hp)) + '%', 300, 87, 9, '#fff', 'right');
@@ -398,7 +398,7 @@ export const RenderMethods = {
     if (!this.versus) {
     panel(g, px - 18, 12, pw + 36, 46, 10);
     gauge(g, px, 34, pw, 9, this.progress || 0, '#c4f06a', '#5d9a22');
-    for (const [f, l] of [[1 / 6, 'N1'], [2 / 6, 'N2'], [0.5, 'N3'], [0.7, 'RESGATE'], [1, 'EXTRAÇÃO']]) {
+    for (const [f, l] of this.mission.marks) {
       const on = (this.progress || 0) >= f - 0.001, x = px + pw * f; g.save(); g.translate(x, 38.5); g.rotate(Math.PI / 4); g.fillStyle = on ? '#ffd84a' : '#4a4d3a'; g.strokeStyle = '#000'; g.lineWidth = 1.4; g.fillRect(-4, -4, 8, 8); g.strokeRect(-4, -4, 8, 8); g.restore(); txt(g, l, x, 28, 8.5, on ? '#ffe9a0' : '#8a8c74', 'center');
     }
     }

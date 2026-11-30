@@ -44,7 +44,7 @@ export default function ControlsHelp({ mode, touch }: { mode: string; touch: boo
       ) : (
         <div className="grid grid-cols-2 gap-x-4 gap-y-1">
           <span><K>WASD / Setas</K> — mover</span><span><K>Mouse</K> — mirar torre</span>
-          <span><K>Clique esq.</K> — canhão</span><span><K>Clique dir.</K> — metralhadora</span>
+          <span><K>Clique esq.</K> — metralhadora</span><span><K>Clique dir.</K> — canhão</span>
           <span><K>Q</K> foguetes · <K>E</K> fumaça</span><span><K>R</K> míssil · <K>F</K> mina · <K>C</K> morteiro</span>
           <span><K>P/Esc</K> pausa · <K>M</K> som</span><span>🎮 Gamepad também funciona</span>
         </div>
