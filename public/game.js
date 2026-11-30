@@ -2503,7 +2503,7 @@
     list.sort((a, b) => a.d - b.d);
     for (const it of list) it.f();
     // Helicóptero em altitude: renderiza acima de zumbis, caixas e objetos do solo.
-    if(T.apache) drawApache(ctx,M,FS*K,T,T.fl);
+    if(T.apache) { try { drawApache(ctx,M,FS*K,T,T.fl); } catch (err) { console.error("[Arena Verde] erro ao desenhar Apache:", err); ctx.save(); ctx.setTransform(FS,0,0,FS,0,0); ctx.fillStyle="#f2c230"; ctx.font="bold 14px Arial"; ctx.fillText("ERRO NO DESENHO DO APACHE — CENÁRIO PRESERVADO",24,VIEW.h-24); ctx.restore(); } }
     for (const p of proj) drawProjectile(p);
     // partículas em pixel (cápsulas, moedas, poeira) — espaço dos efeitos
     ctx.setTransform(FS * K, 0, 0, FS * K, 0, 0);
@@ -6856,7 +6856,7 @@
       slowT -= rdt;
       dt *= 0.3;
     }
-    if (state === "play") for (let i = 0; i < spd; i++) { if (MODE === "tank" && tankNet.online && tankNet.role === "guest") sendTankInput(); else if (MODE === "tank" && tankNet.online && tankNet.role === "spectator") {} else MODE === "tank" ? tUpdate(dt) : update(dt); }
+    if (state === "play") for (let i = 0; i < spd; i++) { try { if (MODE === "tank" && tankNet.online && tankNet.role === "guest") sendTankInput(); else if (MODE === "tank" && tankNet.online && tankNet.role === "spectator") {} else MODE === "tank" ? tUpdate(dt) : update(dt); } catch (err) { console.error("[Arena Verde] erro na atualização do jogo:", err); if (MODE === "tank") { state = "pause"; showPause(); } else throw err; } }
     if (MODE === "tank" && tankNet.online && tankNet.role === "host" && state === "play" && now - tankNet.lastSnapshot > 140) sendTankSnapshot();
     if(MODE==="tank"&&tankNet.online&&tankNet.role==="guest"&&T2&&T2.hp<=0&&!tankNet.eliminatedSent){tankNet.eliminatedSent=true;tankNet.ws?.send(JSON.stringify({type:"eliminated",slot:2}));tankNet.role="spectator";showSalaWatchBar();}
     if(MODE==="tank"&&tankNet.online&&tankNet.role==="host"&&T&&T.hp<=0&&T2&&T2.hp>0&&!tankNet.selfOut){tankNet.selfOut=true;tankNet.ws?.send(JSON.stringify({type:"eliminated",slot:1}));showSalaWatchBar();}
