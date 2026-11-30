@@ -99,7 +99,7 @@ function Btn({ id, label, icon, size, style, color, onDown, onUp, editing, item,
 }
 const TACS: [string, string, string, string][] = [['KeyQ', '🚀', 'FOGUETE', '#c56a1a'], ['KeyE', '💨', 'FUMAÇA', '#5f6b72'], ['KeyR', '🎯', 'MÍSSIL', '#a33b2b'], ['KeyF', '✴️', 'MINA', '#6b6b2a'], ['KeyC', '🧨', 'MORTEIRO', '#7a5a22']];
 
-export default function TouchControls({ layout }: { layout: 'full' | 'split' }) {
+export default function TouchControls({ layout, extraBtn = false }: { layout: 'full' | 'split'; extraBtn?: boolean }) {
   useEffect(() => { TouchState.reset(); return () => TouchState.reset(); }, [layout]);
   const T = (i: 0 | 1) => TouchState.p[i] as any;
   const root = useRef<HTMLDivElement>(null);
@@ -137,7 +137,7 @@ export default function TouchControls({ layout }: { layout: 'full' | 'split' }) 
         {actionButtons.map((b) => <Btn key={b.id} {...b} editing={editing} item={hud[b.id]} onSave={saveItem} root={root} onDown={b.down} onUp={b.up} />)}
       </div>
       {/* Ao lado dos botões de som e pausa, para não cobrir o painel de status */}
-      <div className="absolute right-[7.5rem] top-2 z-40 pointer-events-auto flex flex-col items-end gap-2">
+      <div className={`absolute ${extraBtn ? 'right-[11rem]' : 'right-[7.5rem]'} top-2 z-40 pointer-events-auto flex flex-col items-end gap-2`}>
         <button type="button" onClick={() => setEditing((v) => !v)} title="Personalizar controles" className="h-12 rounded-lg border-2 border-lime-300/60 bg-black/70 px-3 text-xs font-black tracking-wider text-lime-200 shadow-lg">
           {editing ? '✓ OK' : '⚙ HUD'}
         </button>

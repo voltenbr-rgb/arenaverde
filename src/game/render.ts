@@ -406,7 +406,7 @@ export const RenderMethods = {
       };
       g.drawImage(this.hudCache('L', `${Math.round(t.hp)}|${Math.round(t.shield)}|${t.mgCooling > 0 ? 'c' + t.mgCooling.toFixed(1) : t.mgFire.toFixed(1)}|${t.cannonCd.toFixed(1)}|${this.score}|${this.kills}|${this.wave}|${this.phase}|${P.frags}|${P.name}|${this.stats.name}|${sc.toFixed(3)}`, LW, LH, draw), 0, 0, LW, LH); }
     // ---------- progresso
-    const pw = Math.min(480, vw * 0.38), px = vw / 2 - pw / 2;
+    const pw = Math.min(480, vw * (this.touch ? 0.33 : 0.38)), px = vw / 2 - pw / 2; // no celular deixa espaço para os botões do topo
     if (!this.versus) {
     panel(g, px - 18, 12, pw + 36, 46, 10);
     gauge(g, px, 34, pw, 9, this.progress || 0, '#c4f06a', '#5d9a22');

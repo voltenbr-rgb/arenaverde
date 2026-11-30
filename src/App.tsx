@@ -24,6 +24,15 @@ const MODES: { id: Mode; icon: string; title: string; sub: string; col: string }
 const btn = 'px-6 py-3 rounded-lg font-black tracking-widest border-2 shadow-lg shadow-black/60 disabled:opacity-50 transition text-white';
 const green = `${btn} bg-gradient-to-b from-lime-600 to-lime-800 hover:from-lime-500 hover:to-lime-700 border-lime-300/50`;
 const gray = `${btn} bg-gradient-to-b from-stone-600 to-stone-800 hover:from-stone-500 hover:to-stone-700 border-stone-300/40`;
+// Tela cheia (não existe no iPhone para páginas; e no app instalado já é tela cheia)
+const docEl: any = typeof document !== 'undefined' ? document.documentElement : null;
+const CAN_FS = !!docEl && !!(docEl.requestFullscreen || docEl.webkitRequestFullscreen) && !(typeof matchMedia !== 'undefined' && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches));
+const isFullscreen = () => !!(document.fullscreenElement || (document as any).webkitFullscreenElement);
+async function enterFullscreen() {
+  try { await (docEl.requestFullscreen ? docEl.requestFullscreen({ navigationUI: 'hide' }) : docEl.webkitRequestFullscreen()); } catch { /* */ }
+  try { await (screen.orientation as any)?.lock?.('landscape'); } catch { /* alguns aparelhos não permitem travar a orientação */ }
+}
+function exitFullscreen() { try { (document.exitFullscreen || (document as any).webkitExitFullscreen).call(document); } catch { /* */ } }
 const LS = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* */ } } };
 
 export default function App() {
@@ -51,7 +60,10 @@ export default function App() {
   const [view, setView] = useState<'landing' | 'game'>(() => (urlRoom || location.hash === '#jogar' ? 'game' : 'landing'));
   const touch = useMemo(() => isTouchDevice(), []);
   const [portrait, setPortrait] = useState(() => innerHeight > innerWidth);
-  const [short, setShort] = useState(() => innerHeight < 560); // celular deitado: telas baixas pedem quadros compactos
+  const [short, setShort] = useState(() => innerHeight < 560);
+  const [fs, setFs] = useState(false);
+  useEffect(() => { const f = () => setFs(isFullscreen()); document.addEventListener('fullscreenchange', f); document.addEventListener('webkitfullscreenchange', f); return () => { document.removeEventListener('fullscreenchange', f); document.removeEventListener('webkitfullscreenchange', f); }; }, []);
+  const toggleFs = () => (isFullscreen() ? exitFullscreen() : enterFullscreen()); // celular deitado: telas baixas pedem quadros compactos
 
   useEffect(() => { loadAssets().then(setAssets).catch(() => setError(true)); }, []);
   useEffect(() => { const f = () => { setPortrait(innerHeight > innerWidth); setShort(innerHeight < 560); }; addEventListener('resize', f); return () => removeEventListener('resize', f); }, []);
@@ -76,18 +88,23 @@ export default function App() {
     return () => { offs.forEach((o) => o()); g.destroy(); game.current = null; };
   }, [screen, cfg, gameKey, assets, touch]);
 
+  // Celular em pé durante a partida: pausa e mostra o aviso para girar
+  useEffect(() => {
+    if (!(screen === 'game' && touch && portrait)) return;
+    const g = game.current; if (g && !g.paused && !g.over && g.mode !== 'online') g.togglePause();
+  }, [screen, touch, portrait, gameKey]);
   const setKind = (i: number, id: string) => setKinds((k) => { const n = [...k]; n[i] = id; LS.set('tanks', JSON.stringify(n)); LS.set('tank', n[0]); return n; });
   const pickMode = (m: Mode) => { setMode(m); setActive(0); setScreen('garage'); };
   // Cada missão é baixada só quando vai ser jogada (public/missions/<id>.json); depois fica no aparelho
   const fetchMission = async (id: string) => { setLoadingM(true); try { return await loadMission(id); } finally { setLoadingM(false); } };
   const startLocal = async (id?: string) => {
-    Sound.init();
+    Sound.init(); if (touch && CAN_FS && !isFullscreen()) enterFullscreen(); // no celular, a partida já abre em tela cheia
     const mid = typeof id === 'string' ? id : mission; if (typeof id === 'string') setMission(id);
     let md; try { md = await fetchMission(mode === 'versus' ? 'resgate' : mid); } catch { alert('Não foi possível baixar a missão. Verifique a internet e tente de novo.'); return; }
     setEnd(null); setPaused(false); setCfg({ mode, kinds: mode === 'solo' ? [kinds[0]] : kinds, role: 'local', mission: mid, missionData: md }); setGameKey((k) => k + 1); setScreen('game');
   };
   const startOnline = async (s: OnlineStart) => {
-    Sound.init();
+    Sound.init(); if (touch && CAN_FS && !isFullscreen()) enterFullscreen();
     let md; try { md = await fetchMission(s.mission || 'resgate'); } catch { s.net?.close?.(); alert('Não foi possível baixar a missão.'); return; }
     setEnd(null); setPaused(false); setInvite(null); setCfg({ mode: 'online', role: s.role, net: s.net, seed: s.seed, kinds: s.kinds, mission: s.mission, missionData: md }); setGameKey((k) => k + 1); setScreen('game');
   };
@@ -146,6 +163,7 @@ export default function App() {
               <div className="mt-5 text-xs text-stone-400 flex flex-wrap gap-x-4 gap-y-1">
                 <span>{touch ? '📱 Controles de toque ativados' : '⌨️ Teclado e mouse'}</span>
                 <span>🎮 Controles de videogame funcionam automaticamente</span>
+                {CAN_FS && <button onClick={toggleFs} className="underline text-amber-200">{fs ? '🗗 sair da tela cheia' : '⛶ jogar em tela cheia'}</button>}
                 {error && <span className="text-red-300">Erro ao carregar a arte</span>}
                 {!assets && !error && <span className="animate-pulse">Carregando arte…</span>}
               </div>
@@ -220,6 +238,7 @@ export default function App() {
       {/* ------------------------------------------------ EM JOGO */}
       {inGame && !end && (
         <div className="absolute top-2 right-2 flex gap-2 z-20">
+          {CAN_FS && <button onClick={toggleFs} title="Tela cheia" className="w-12 h-12 rounded-lg bg-gradient-to-b from-stone-700 to-stone-900 border-2 border-stone-400/60 text-white text-xl font-black shadow-lg">{fs ? '🗗' : '⛶'}</button>}
           <button onClick={toggleMute} title="Som [M]" className="w-12 h-12 rounded-lg bg-gradient-to-b from-stone-700 to-stone-900 border-2 border-stone-400/60 text-white text-xl shadow-lg">{muted ? '🔇' : '🔊'}</button>
           <button onClick={() => game.current?.togglePause()} title="Pausa [P]" className="w-12 h-12 rounded-lg bg-gradient-to-b from-stone-700 to-stone-900 border-2 border-stone-400/60 text-white text-lg font-black shadow-lg">{paused ? '▶' : 'II'}</button>
         </div>
@@ -227,10 +246,19 @@ export default function App() {
       {inGame && tutorial && !end && !paused && (
         <button onClick={skipTutorial} className="absolute left-3 z-20 px-3 py-2 rounded-lg bg-black/70 border-2 border-amber-300/70 text-amber-200 text-xs font-black tracking-wider shadow-lg" style={{ top: touch ? 146 : 204 }}>PULAR TREINAMENTO ⏭</button>
       )}
-      {inGame && touch && !end && !paused && <TouchControls layout={split ? 'split' : 'full'} />}
-      {inGame && touch && split && portrait && !end && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/85 text-center p-6">
-          <div><div className="text-6xl mb-3">↻</div><div className="text-xl font-black text-amber-200">GIRE O APARELHO</div><div className="text-sm text-stone-300 mt-1">No modo 2 jogadores, cada um usa uma metade da tela na horizontal.</div></div>
+      {inGame && touch && !end && !paused && <TouchControls layout={split ? 'split' : 'full'} extraBtn={CAN_FS} />}
+      {inGame && touch && portrait && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#070a05] text-center p-6 touch-auto" style={{ backgroundImage: 'radial-gradient(circle at 50% 40%, rgba(120,160,60,.18), transparent 60%)' }}>
+          <div className="max-w-xs">
+            <div className="mx-auto mb-6 w-16 h-28 rounded-2xl border-4 border-amber-200 relative" style={{ animation: 'girar 2.2s ease-in-out infinite' }}>
+              <div className="absolute left-1/2 -translate-x-1/2 top-1.5 w-5 h-1 rounded bg-amber-200/70" />
+              <div className="absolute inset-2 top-4 rounded-md bg-gradient-to-b from-lime-700/60 to-lime-900/60" />
+            </div>
+            <div className="text-2xl font-black text-amber-200 tracking-wide">GIRE O CELULAR</div>
+            <div className="text-sm text-stone-300 mt-2">{split ? 'No modo 2 jogadores, cada um usa uma metade da tela deitada.' : 'O jogo foi feito para a tela deitada. A partida está pausada e continua quando você girar.'}</div>
+            {CAN_FS && !fs && <button className={`${green} mt-5 text-sm`} onClick={enterFullscreen}>⛶ TELA CHEIA</button>}
+          </div>
+          <style>{'@keyframes girar{0%,25%{transform:rotate(0)}55%,80%{transform:rotate(-90deg)}100%{transform:rotate(0)}}'}</style>
         </div>
       )}
       {inGame && paused && !end && (
@@ -241,6 +269,7 @@ export default function App() {
             <div className="mb-4 text-left"><ControlsHelp mode={cfg.mode} touch={touch} /></div>
             <div className="flex flex-wrap gap-3 justify-center">
               <button className={green} onClick={() => game.current?.togglePause()}>CONTINUAR</button>
+              {CAN_FS && <button className={gray} onClick={toggleFs}>{fs ? '🗗 SAIR DA TELA CHEIA' : '⛶ TELA CHEIA'}</button>}
               <button className={gray} onClick={toggleMusic}>{music ? '🎵 MÚSICA: LIGADA' : '🎵 MÚSICA: DESLIGADA'}</button>
               {tutorial && <button className={gray} onClick={skipTutorial}>PULAR TREINAMENTO</button>}
               {cfg.mode !== 'online' && <button className={gray} onClick={restart}>REINICIAR</button>}
