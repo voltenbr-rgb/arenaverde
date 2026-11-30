@@ -22,7 +22,7 @@ O projeto foi pensado para ser hospedado de forma estática no **Cloudflare Page
 | **Mundo** | Mapa de 3200×3200 com terreno pré-renderizado em blocos. Estrada, crateras, rastros e sangue ficam gravados no chão. Árvores derrubáveis com queda em pseudo-3D, que depois somem deixando um toco. |
 | **Inimigos e aliados** | 4 tipos de zumbi (comum, corredor, brutamonte e cuspidor). Ninhos que geram zumbis. 5 soldados aliados que acompanham o tanque e atiram. |
 | **Missão (Fase 1)** | Destruir 3 ninhos → resgatar o esquadrão → escoltar até a extração no norte. |
-| **Áudio** | 100% sintetizado com Web Audio, sem arquivos de som: motor, armas, explosões, árvores e ambiente. |
+| **Áudio** | Sons gravados em `public/sfx/` (canhão, metralhadora, morteiro, míssil, foguetes, motor, esteira e arrancada). Motor e esteira tocam em loop e acompanham a velocidade. O restante (explosões, árvores, ambiente) e qualquer arquivo que falte são sintetizados com Web Audio. Para trocar um som, substitua o MP3 com o mesmo nome. |
 | **HUD** | Blindagem e escudo, metralhadora, canhão, progresso da fase, barra tática com recargas, minimapa, seta para o objetivo e avisos na tela. |
 | **Dados** | `GameStateAPI` com eventos e um resumo da partida em JSON. Funciona offline (localStorage) e passa a enviar ao servidor quando `VITE_API_URL` estiver definida. |
 

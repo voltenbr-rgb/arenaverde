@@ -1,8 +1,23 @@
 // @ts-nocheck
-// Áudio 100% sintetizado via Web Audio API (sem arquivos externos).
+// Áudio via Web Audio API.
+// Sons gravados (public/sfx/*.mp3) entram quando carregam; enquanto isso, ou se faltarem,
+// os sons sintetizados abaixo continuam como reserva. Para trocar um som, substitua o MP3
+// com o mesmo nome em public/sfx/.
+const SFX_FILES = {
+  canhao: 'canhao.mp3', // tiro do canhão principal
+  metralhadora: 'metralhadora_loop.mp3', // rajada em loop enquanto atira
+  morteiro: 'morteiro.mp3', // disparo do morteiro [C]
+  missil: 'missil.mp3', // míssil guiado [R]
+  foguetes: 'foguetes.mp3', // salva de foguetes [Q] (uma vez por salva)
+  acelerando: 'acelerando.mp3', // tanque saindo do lugar
+  motor: 'motor_loop.mp3', // motor em movimento (loop)
+  esteira: 'esteira_loop.mp3', // esteiras (loop, mais forte nas curvas)
+};
+const LOOPS = { metralhadora: 0.06, motor: 0.35, esteira: 0.18 }; // segundos de emenda suave do loop
 class SoundFX {
   ctx = null; master = null; muted = false; engine = null; last = {}; engineOn = true;
   noiseBuf = null; brownBuf = null;
+  buf = {}; loops = {}; mgOn = false; mgLast = 0; moving = false; accelT = 0;
 
   init() {
     try { const saved = localStorage.getItem('muted'); if (saved !== null) this.muted = saved === '1'; } catch {}
@@ -18,7 +33,45 @@ class SoundFX {
     const bb = c.createBuffer(1, len, c.sampleRate), bd = bb.getChannelData(0); let l = 0;
     for (let i = 0; i < len; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; bd[i] = l * 3.5; }
     this.noiseBuf = wb; this.brownBuf = bb;
-    this.startEngine(); this.startAmbience();
+    this.startEngine(); this.startAmbience(); this.loadSamples();
+  }
+
+  // ---------- sons gravados
+  loadSamples() {
+    const base = (import.meta.env && import.meta.env.BASE_URL) || '/';
+    for (const [k, f] of Object.entries(SFX_FILES)) {
+      fetch(base + 'sfx/' + f).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
+        .then((ab) => new Promise((ok, no) => this.ctx.decodeAudioData(ab, ok, no)))
+        .then((b) => { this.buf[k] = LOOPS[k] ? this.seamless(b, LOOPS[k]) : b; if (LOOPS[k] && k !== 'metralhadora') this.startLoop(k); })
+        .catch(() => { /* fica o som sintetizado */ });
+    }
+  }
+  // Gera um loop sem emenda: corta as bordas (folga do MP3) e funde o fim no começo
+  seamless(b, fade) {
+    const c = this.ctx, sr = b.sampleRate, cut = Math.round(0.03 * sr), F = Math.round(fade * sr);
+    const L = b.length - 2 * cut - F; if (L <= F * 2) return b;
+    const out = c.createBuffer(1, L, sr), o = out.getChannelData(0), d = b.getChannelData(0);
+    for (let i = 0; i < L; i++) {
+      const v = d[i + cut];
+      if (i < F) { const k = i / F; o[i] = v * Math.sqrt(k) + d[i + cut + L] * Math.sqrt(1 - k); } else o[i] = v;
+    }
+    return out;
+  }
+  play(k, vol = 1, rate = 1) {
+    if (!this.ok || !this.buf[k]) return false;
+    const c = this.ctx, s = c.createBufferSource(), g = c.createGain();
+    s.buffer = this.buf[k]; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(this.master); s.start();
+    return true;
+  }
+  startLoop(k) {
+    if (this.loops[k] || !this.buf[k]) return;
+    const c = this.ctx, s = c.createBufferSource(), g = c.createGain();
+    s.buffer = this.buf[k]; s.loop = true; g.gain.value = 0; s.connect(g); g.connect(this.master); s.start(0, Math.random() * this.buf[k].duration);
+    this.loops[k] = { s, g };
+  }
+  loopVol(k, vol, tc = 0.12, rate = null) {
+    const L = this.loops[k]; if (!L) return;
+    const t = this.ctx.currentTime; L.g.gain.setTargetAtTime(vol, t, tc); if (rate) L.s.playbackRate.setTargetAtTime(rate, t, 0.3);
   }
   get ok() { return !!this.ctx && this.ctx.state === 'running' && !this.muted; }
   toggle() {
@@ -27,7 +80,7 @@ class SoundFX {
     return this.muted;
   }
   setPaused(p) { if (!this.ctx) return; p ? this.ctx.suspend() : this.ctx.resume(); }
-  setEngineActive(on) { this.engineOn = on; if (this.engine) this.engine.out.gain.setTargetAtTime(on ? 0.3 : 0, this.ctx.currentTime, 0.3); }
+  setEngineActive(on) { this.engineOn = on; if (this.engine) this.engine.out.gain.setTargetAtTime(on ? 0.3 : 0, this.ctx.currentTime, 0.3); if (!on && this.ctx) { this.loopVol('motor', 0, 0.3); this.loopVol('esteira', 0, 0.3); this.loopVol('metralhadora', 0, 0.05); this.mgOn = false; this.moving = false; } }
   throttle(k, ms) { const n = performance.now(); if (this.last[k] && n - this.last[k] < ms) return false; this.last[k] = n; return true; }
   src(brown = false) { const s = this.ctx.createBufferSource(); s.buffer = brown ? this.brownBuf : this.noiseBuf; s.loop = true; return s; }
   env(g, t, a, peak, dec) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec); }
@@ -64,9 +117,21 @@ class SoundFX {
     this.engine = { out, rf, osc, osc2, of, tg, lfo, lg };
   }
   engineUpdate(speed, turn = 0) {
-    if (!this.engine || !this.ctx || !this.engineOn || !this.throttle('eng', 90)) return;
+    if (!this.ctx) return;
+    // metralhadora: o loop para pouco depois do último disparo
+    if (this.mgOn && performance.now() - this.mgLast > 140) { this.mgOn = false; this.loopVol('metralhadora', 0, 0.03); }
+    if (!this.engine || !this.engineOn || !this.throttle('eng', 90)) return;
     const e = this.engine, t = this.ctx.currentTime, k = Math.min(1.2, Math.abs(speed) / 168 + Math.abs(turn) * 0.3);
-    e.out.gain.setTargetAtTime(0.26 + 0.2 * k, t, 0.25);
+    const rec = !!this.loops.motor;
+    // sons gravados: motor e esteira acompanham a velocidade; "acelerando" toca ao sair do lugar
+    if (rec) {
+      const sp = Math.min(1, Math.abs(speed) / 150), tr = Math.min(1, Math.abs(turn) * 0.8);
+      if (!this.moving && Math.abs(speed) > 10) { this.moving = true; if (this.ok && performance.now() - this.accelT > 2500) { this.accelT = performance.now(); this.play('acelerando', 0.55); } }
+      else if (this.moving && Math.abs(speed) < 4 && Math.abs(turn) < 0.1) this.moving = false;
+      this.loopVol('motor', this.ok ? 0.12 + 0.5 * sp : 0, 0.25, 0.85 + 0.3 * sp);
+      this.loopVol('esteira', this.ok ? 0.45 * Math.max(sp, tr) : 0, 0.15, 0.85 + 0.25 * Math.max(sp, tr));
+    }
+    e.out.gain.setTargetAtTime(rec ? 0.12 + 0.05 * k : 0.26 + 0.2 * k, t, 0.25);
     e.osc.frequency.setTargetAtTime(30 + k * 26, t, 0.4); e.osc2.frequency.setTargetAtTime(15.5 + k * 13, t, 0.4);
     e.of.frequency.setTargetAtTime(190 + k * 420, t, 0.35); e.rf.frequency.setTargetAtTime(120 + k * 200, t, 0.35);
     e.tg.gain.setTargetAtTime(0.045 * k, t, 0.15); e.lg.gain.setTargetAtTime(0.05 * k, t, 0.15); e.lfo.frequency.setTargetAtTime(2.5 + k * 10, t, 0.25);
@@ -80,12 +145,15 @@ class SoundFX {
 
   // ---------- efeitos
   cannon() { if (!this.ok) return;
+    if (this.play('canhao', 1, 0.97 + Math.random() * 0.06)) { this.tone({ f: 70, f2: 26, vol: 0.5, dec: 0.6 }); return; } // grave extra para peso
     this.burst({ brown: true, f: 1400, f2: 90, vol: 1.1, dec: 1.4 });
     this.tone({ f: 85, f2: 28, vol: 0.9, dec: 0.7 });
     this.burst({ type: 'highpass', f: 2500, vol: 0.45, dec: 0.09 });
     this.burst({ brown: true, f: 500, f2: 80, vol: 0.35, dec: 1.2, delay: 0.18 });
   }
-  mg() { if (!this.ok || !this.throttle('mg', 55)) return;
+  mg() { if (!this.ok) return;
+    if (this.buf.metralhadora) { this.mgLast = performance.now(); if (!this.loops.metralhadora) this.startLoop('metralhadora'); if (!this.mgOn) { this.mgOn = true; this.loopVol('metralhadora', 0.8, 0.01); } return; }
+    if (!this.throttle('mg', 55)) return;
     this.burst({ type: 'bandpass', f: 1700 + Math.random() * 400, q: 0.9, vol: 0.3, dec: 0.05 });
     this.tone({ type: 'square', f: 150, f2: 55, vol: 0.12, dec: 0.045, lp: 900 });
   }
@@ -98,10 +166,12 @@ class SoundFX {
     this.burst({ type: 'bandpass', f: 900, q: 0.5, vol: vol * 0.12, a: 0.2, dec: 1.4, delay: 0.25 });
   }
   missile() { if (!this.ok) return;
+    if (this.play('missil', 0.85)) return;
     this.burst({ type: 'bandpass', f: 700, f2: 3200, q: 2, vol: 0.4, a: 0.02, dec: 1.0 });
     this.tone({ type: 'sawtooth', f: 180, f2: 620, vol: 0.05, dec: 0.9, lp: 1500 });
   }
   mortar() { if (!this.ok) return;
+    if (this.play('morteiro', 0.95)) return;
     this.tone({ f: 130, f2: 45, vol: 0.6, dec: 0.25 }); this.burst({ brown: true, f: 700, vol: 0.5, dec: 0.35 });
     this.tone({ f: 2300, f2: 650, vol: 0.07, a: 0.1, dec: 1.6, delay: 0.15 });
   }
@@ -128,7 +198,9 @@ class SoundFX {
   }
   woodHit() { if (!this.ok || !this.throttle('wood', 70)) return; this.burst({ type: 'bandpass', f: 900, q: 3, vol: 0.14, dec: 0.06 }); }
   pickup() { if (!this.ok) return; [660, 880, 1175].forEach((f, i) => this.tone({ type: 'square', f, vol: 0.07, dec: 0.12, delay: i * 0.07, lp: 3500 })); this.burst({ type: 'bandpass', f: 1200, vol: 0.15, dec: 0.15 }); }
-  rocket() { if (!this.ok) return; this.burst({ type: 'bandpass', f: 600, f2: 2600, q: 1.5, vol: 0.28, a: 0.01, dec: 0.55 }); this.burst({ brown: true, f: 500, vol: 0.25, dec: 0.2 }); }
+  rocket() { if (!this.ok) return;
+    if (this.buf.foguetes) { if (this.throttle('salvo', 1200)) this.play('foguetes', 0.8); this.burst({ brown: true, f: 500, vol: 0.12, dec: 0.15 }); return; } // gravado 1x por salva + estalo de cada foguete
+    this.burst({ type: 'bandpass', f: 600, f2: 2600, q: 1.5, vol: 0.28, a: 0.01, dec: 0.55 }); this.burst({ brown: true, f: 500, vol: 0.25, dec: 0.2 }); }
   crush() { if (!this.ok || !this.throttle('crush', 120)) return; this.burst({ brown: true, f: 600, vol: 0.45, dec: 0.3 }); this.burst({ type: 'bandpass', f: 1500, vol: 0.12, dec: 0.15 }); }
   hit() { if (!this.ok || !this.throttle('hit', 160)) return;
     this.tone({ type: 'triangle', f: 440, f2: 300, vol: 0.18, dec: 0.3 }); this.tone({ type: 'square', f: 1250, vol: 0.04, dec: 0.12, lp: 4000 });
