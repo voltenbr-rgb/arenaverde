@@ -229,6 +229,7 @@ export const RenderMethods = {
     if (!L.pending) gd.prebake(cam.y + cam.x / 2, cam.y - cam.x / 2);
     const dx = Math.round((-M - (cam.x - L.cx)) * dpr) / dpr, dy = Math.round((-M - (cam.y - L.cy)) * dpr) / dpr;
     g.drawImage(L.c, dx, dy, vw + 2 * M, vh + 2 * M);
+    gd.drawTracks(g, -cam.x + vw / 2, -cam.y + vh / 2, vw, vh);
   },
   // Desenha os blocos do terreno visíveis numa área (w×h) com a câmera deslocada; devolve false se faltou assar blocos
   paintGround(g, w, h, camX, camY) {

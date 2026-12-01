@@ -152,7 +152,7 @@ export class Game {
       p.cam = this.shared && p.i > 0 ? this.players[0].cam : { x: x - y, y: (x + y) / 2 }; p.aimW = { x: x + Math.cos(a) * 300, y: y + Math.sin(a) * 300 }; p.aimRel = 0; p.aimDist = 420; p.mmv = undefined; p.msx = undefined; p.msy = undefined; p.lock = null; p.lockT = 0; p.aimAng = a; p.manualT = 0; p.atT = 0; p.target = null; p.tgt = null;
     }
     const MV = this.versus ? { type: 'versus' } : M; // no versus: só o mapa, sem objetivos
-    this.convoy = []; this.base = null;
+    this.convoy = []; this.base = null; this.defs = []; this.quartel = null; this.trainLoco = null;
     if (!this.versus) {
       M.nests.forEach(([x, y, big]) => { const hp = M.nestHp * (big ? 4 : 1); this.nests.push({ x, y, hp, max: hp, spawn: 0, r: big ? 80 : 50, big: !!big }); });
       this.setupMission(M, rnd);

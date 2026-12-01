@@ -4,6 +4,8 @@ import { mk } from './assets';
 
 // Árvores: queda suave (s), tempo deitada no chão (s) e desaparecimento (s)
 export const TREE_FALL = 1.5, TREE_LIE = 2.5, TREE_FADE = 1.3;
+// rastros de esteira somem depois de 18 s
+export const TRACK_LIFE = 18;
 
 // A operação começa no sudeste e avança para o noroeste (para cima na projeção isométrica).
 export const ROAD_WP = [[3140, 3140], [2780, 2820], [2500, 2640], [2200, 2340], [1950, 1950], [1650, 1500], [1500, 1300], [1150, 1100], [800, 900], [700, 850], [450, 500], [250, 250]];
@@ -38,7 +40,7 @@ export class Ground {
   // blobs: áreas extras de terra batida (quintais da vila, pátio da guarita)
   setup(nests, extract, theme = {}, blobs = []) {
     this.theme = theme; this.pat = null;
-    this.chunks.clear(); this.fx = []; this.ver = (this.ver || 0) + 1; this.lastL = this.lastR = null; this.nests = nests; this.extract = extract;
+    this.chunks.clear(); this.fx = []; this.trk = []; this.ver = (this.ver || 0) + 1; this.lastL = this.lastR = null; this.nests = nests; this.extract = extract;
     const B = this.blobs = [];
     ROAD.forEach((p, i) => { const r = 86 + hash(i, 1) * 36; B.push({ x: p.x, y: p.y, r }); for (let k = 0; k < 2; k++) { const a = hash(i, k + 5) * 6.28, d = r * (0.7 + hash(i, k + 9) * 0.45); B.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, r: 18 + hash(i, k + 12) * 30 }); } });
     nests.forEach((n, i) => { B.push({ x: n.x, y: n.y, r: 140 }); for (let k = 0; k < 7; k++) { const a = k * 0.9 + i, d = 120; B.push({ x: n.x + Math.cos(a) * d, y: n.y + Math.sin(a) * d, r: 40 + hash(i, k) * 30 }); } });
@@ -85,13 +87,10 @@ export class Ground {
     } else g.fillStyle = P.grass, g.fillRect(ox, oy, C, C);
     if (this.theme && this.theme.tint) { g.fillStyle = this.theme.tint; g.fillRect(ox, oy, C, C); } // tom do terreno da missão
     // variação tonal ampla
-    if (!sand) for (let k = 0; k < 9; k++) { const x = ox + R() * C, y = oy + R() * C, r = 90 + R() * 160, dark = R() < 0.6; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, dark ? 'rgba(8,16,6,.34)' : 'rgba(150,160,70,.16)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+    if (!sand) for (let k = 0; k < 5; k++) { const x = ox + R() * C, y = oy + R() * C, r = 90 + R() * 160, dark = R() < 0.6; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, dark ? 'rgba(8,16,6,.34)' : 'rgba(150,160,70,.16)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
     // máscara de terra
     const mask = scratch(0, C), mg = mask.getContext('2d'); mg.translate(-ox, -oy);
-    const rim = scratch(1, C), rg = rim.getContext('2d'); rg.translate(-ox, -oy);
-    for (const b of this.blobs) { this.blobPaint(mg, b, 1, ox, oy, C); this.blobPaint(rg, b, 1.14, ox, oy, C); }
-    const rimC = scratch(2, C), rc = rimC.getContext('2d'); rc.fillStyle = '#21190d'; rc.fillRect(0, 0, C, C); rc.globalCompositeOperation = 'destination-in'; rc.drawImage(rim, 0, 0); 
-    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = sand ? 0.18 : 0.55; g.drawImage(rimC, 0, 0); g.restore();
+    for (const b of this.blobs) this.blobPaint(mg, b, 1, ox, oy, C);
     const dirt = scratch(3, C), dg = dirt.getContext('2d'); dg.translate(-ox, -oy); dg.save(); dg.rotate(Math.PI / 4); dg.fillStyle = P.dirt; dg.fillRect(-5200, -5200, 10400, 10400); dg.restore();
     if (sand) { dg.fillStyle = 'rgba(200,150,90,.35)'; dg.fillRect(ox, oy, C, C); } // estrada de areia batida
     dg.setTransform(1, 0, 0, 1, 0, 0); dg.globalCompositeOperation = 'destination-in'; dg.drawImage(mask, 0, 0);
@@ -172,17 +171,37 @@ export class Ground {
       for (let i = 0; i < 6; i++) { const a = i * 1.05; g.fillStyle = 'rgba(60,44,24,.8)'; g.fillRect(x + Math.cos(a) * 11 * k, y + Math.sin(a) * 11 * k, 2.5, 1.5); }
     });
   }
+  // Rastros da esteira: não ficam gravados no chão — cada trecho some sozinho depois de TRACK_LIFE s
+  // (lista curta e limitada; desenhados por cima da camada do chão)
   track(t) {
-    const a = t.a, ca = Math.cos(a), sa = Math.sin(a), side = 28;
+    const a = t.a, ca = Math.cos(a), sa = Math.sin(a), side = 28, now = performance.now() / 1000;
     const L = { x: t.x - sa * -side, y: t.y + ca * -side }, Rr = { x: t.x - sa * side, y: t.y + ca * side };
+    const T = (this.trk ||= []);
     for (const [k, p] of [['_lastL', L], ['_lastR', Rr]]) {
       const q = t[k]; if (!q) { t[k] = { x: p.x, y: p.y }; continue; }
-      const d = Math.hypot(p.x - q.x, p.y - q.y); if (d < 7) continue;
-      this.forChunks((p.x + q.x) / 2, (p.y + q.y) / 2, d + 10, (g) => {
-        g.lineCap = 'butt'; g.strokeStyle = 'rgba(22,16,9,.34)'; g.lineWidth = 11; g.beginPath(); g.moveTo(q.x, q.y); g.lineTo(p.x, p.y); g.stroke();
-        const dx = (p.x - q.x) / d, dy = (p.y - q.y) / d; g.strokeStyle = 'rgba(10,7,4,.4)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(p.x - dy * 5.5, p.y + dx * 5.5); g.lineTo(p.x + dy * 5.5, p.y - dx * 5.5); g.stroke();
-      });
+      const d = Math.hypot(p.x - q.x, p.y - q.y); if (d < 12) continue;
+      if (d < 80) T.push({ x1: q.x, y1: q.y, x2: p.x, y2: p.y, t: now });
       t[k] = { x: p.x, y: p.y };
     }
+    if (T.length > 1400) T.splice(0, T.length - 1400);
   }
+  drawTracks(g, offX, offY, vw, vh) {
+    const T = this.trk; if (!T || !T.length) return;
+    const now = performance.now() / 1000; let cut = 0; while (cut < T.length && now - T[cut].t > TRACK_LIFE) cut++; if (cut) T.splice(0, cut);
+    if (!T.length) return;
+    g.save(); g.transform(1, 0.5, -1, 0.5, offX, offY); g.lineCap = 'butt'; g.lineJoin = 'round';
+    // 4 faixas de idade = 4 traços (barato): os mais velhos mais claros
+    for (let bkt = 0; bkt < 4; bkt++) {
+      const a0 = (bkt / 4) * TRACK_LIFE, a1 = ((bkt + 1) / 4) * TRACK_LIFE; let any = false;
+      g.beginPath();
+      for (const s of T) {
+        const age = now - s.t; if (age < a0 || age >= a1) continue;
+        const sx = s.x2 - s.y2 + offX, sy = (s.x2 + s.y2) / 2 + offY; if (sx < -60 || sx > vw + 60 || sy < -60 || sy > vh + 60) continue;
+        g.moveTo(s.x1, s.y1); g.lineTo(s.x2, s.y2); any = true;
+      }
+      if (any) { g.strokeStyle = `rgba(22,16,9,${(0.34 * (1 - bkt / 4)).toFixed(3)})`; g.lineWidth = 11; g.stroke(); }
+    }
+    g.restore();
+  }
+  clearTracks() { this.trk = []; }
 }
