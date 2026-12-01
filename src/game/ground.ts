@@ -43,7 +43,8 @@ export class Ground {
   patterns(g) { if (!this.pat) { this.pat = { grass: g.createPattern(this.A.grass, 'repeat'), dirt: g.createPattern(this.A.dirt, 'repeat') }; } return this.pat; }
   get(i, j, make = true) {
     if (i < 0 || j < 0 || i >= this.n || j >= this.n) return null; const k = i * 100 + j; let ch = this.chunks.get(k);
-    if (!ch && make) { ch = this.bake(i, j); this.chunks.set(k, ch); } return ch;
+    if (!ch && make) { ch = this.bake(i, j); this.chunks.set(k, ch); if (this.chunks.size > 64) this.chunks.delete(this.chunks.keys().next().value); } // mapas grandes: guarda só os blocos mais recentes
+    return ch;
   }
   blobPaint(g, b, k, ox, oy, C) {
     const r = b.r * k; if (b.x + r < ox - 4 || b.x - r > ox + C + 4 || b.y + r < oy - 4 || b.y - r > oy + C + 4) return;

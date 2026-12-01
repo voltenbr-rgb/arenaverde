@@ -16,7 +16,7 @@ import { TankRenderer, worldLenFor, TANKS, mountPoints } from './tank';
 import { Sound } from './audio';
 import { Input, PAD_ANY } from './input';
 
-const W = 3200; // tamanho do mundo
+let W = 3200; // tamanho do mundo (cada missão pode ter o seu: "world" no JSON — as da campanha têm 6400)
 let RNG = Math.random; // trocado por gerador com semente durante a geração do mundo
 const rnd = (a, b) => a + RNG() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -26,6 +26,9 @@ const angLerp = (a, b, t) => a + angDiff(a, b) * t;
 function mulberry32(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 export const TAC_KEYS = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyC'];
+// Caixas de equipamento no mapa: [tecla, quanto dá, máximo, nome]
+const PICK = { missile: ['KeyR', 3, 8, 'MÍSSEIS'], mortar: ['KeyC', 3, 6, 'MORTEIROS'], mine: ['KeyF', 3, 6, 'MINAS'], smoke: ['KeyE', 3, 6, 'FUMAÇA'] };
+const PICK_CAP = { KeyE: 6, KeyR: 8, KeyF: 6, KeyC: 6 };
 const TAC_DEF = () => ({ KeyQ: { name: 'FOGUETES', n: 0, cd: 0, max: 2.5 }, KeyE: { name: 'FUMAÇA', n: 4, cd: 0, max: 8 }, KeyR: { name: 'MÍSSIL', n: 6, cd: 0, max: 4 }, KeyF: { name: 'MINA', n: 5, cd: 0, max: 3 }, KeyC: { name: 'MORTEIRO', n: 5, cd: 0, max: 6 } });
 export const PCOL = ['#ffd84a', '#6fd3ff'];
 export const VERSUS_FRAGS = 5;
@@ -47,6 +50,7 @@ export class Game {
     // dados da missão (baixados antes de começar — ver missions.ts); o versus usa o mapa da 1
     this.mission = cfg.missionData; if (!this.mission) throw new Error('missão não carregada');
     this.theme = this.versus ? {} : this.mission.theme || {};
+    W = this.mission.world || 3200; this.W = W;
     this.A = assets; this.ground = new Ground(assets, W);
     this.c = canvas; this.ctx = canvas.getContext('2d');
     this.input = new Input(canvas);
@@ -136,10 +140,13 @@ export class Game {
     this.zombies = []; this.corpses = []; this.allies = []; this.props = []; this.nests = []; this.decor = []; this.rocks = [];
     this.rockets = []; this.grenades = []; this.pickups = []; this.fallingTrees = [];
     const M = this.mission; setRoad(M.road);
-    const starts = this.versus ? [[2900, 2900, -Math.PI * 0.75], [330, 330, Math.PI * 0.25]] : M.start;
+    const starts = this.versus ? [[W * 0.66, W * 0.66, -Math.PI * 0.75], [W * 0.34, W * 0.34, Math.PI * 0.25]] : M.start;
     this.starts = starts;
     for (const p of this.players) {
-      const [x, y, a] = starts[p.i]; p.t = newTank(x, y, a); p.tac = TAC_DEF(); p.salvo = null; p.alive = true; p.respawnT = 0; p.frags = 0; p.toast = null; p.gone = false;
+      const [x, y, a] = starts[p.i]; p.t = newTank(x, y, a); p.tac = TAC_DEF();
+      // equipamentos são coletados no mapa (treino e versus começam com o arsenal)
+      if (!this.versus && M.type !== 'tutorial') for (const k of TAC_KEYS) p.tac[k].n = 0;
+      p.salvo = null; p.alive = true; p.respawnT = 0; p.frags = 0; p.toast = null; p.gone = false;
       p.cam = this.shared && p.i > 0 ? this.players[0].cam : { x: x - y, y: (x + y) / 2 }; p.aimW = { x: x + Math.cos(a) * 300, y: y + Math.sin(a) * 300 }; p.aimRel = 0; p.aimDist = 420; p.mmv = undefined; p.msx = undefined; p.msy = undefined; p.lock = null; p.lockT = 0; p.aimAng = a; p.manualT = 0; p.atT = 0; p.target = null; p.tgt = null;
     }
     const MV = this.versus ? { type: 'versus' } : M; // no versus: só o mapa, sem objetivos
@@ -163,8 +170,21 @@ export class Game {
     for (let i = 0; i < M.props; i++) { const rp = ROAD[(RNG() * ROAD.length) | 0]; const side = RNG() < 0.5 ? -1 : 1, off = side * rnd(140, 240), a = rnd(0, 6.28); const x = rp.x + off * 0.7, y = rp.y - off * 0.7; if (blocked(x, y, -60)) continue; const types = ['sand', 'sand', 'barrel', 'barrel', 'crate', 'barrier', 'hog']; const n = 1 + ((RNG() * 3) | 0); for (let k = 0; k < n; k++) addProp(types[(RNG() * types.length) | 0], x + Math.cos(a + k * 2) * rnd(20, 60), y + Math.sin(a + k * 2) * rnd(20, 60)); }
     this.props.push(...structs);
     this.nests.forEach((n, ni) => { for (let k = 0; k < 8; k++) { const a = k * 0.8 + ni, d = 200 + rnd(-10, 25); addProp(k % 3 === 0 ? 'barrel' : k % 3 === 1 ? 'sand' : 'hog', n.x + Math.cos(a) * d, n.y + Math.sin(a) * d); } });
-    M.pickups
-      .forEach(([x, y, type], id) => this.pickups.push({ id, x, y, type, t: rnd(0, 6), off: 0 }));
+    // caixas da missão: o 1º lança-foguetes fica; os demais viram míssil/morteiro (agora começa-se sem arsenal)
+    let nRk = 0; const PK = (M.pickups || []).map(([x, y, ty]) => [x, y, ty === 'rocket' && nRk++ > 0 ? (nRk % 2 ? 'missile' : 'mortar') : ty]);
+    if (!this.versus && M.type !== 'tutorial' && M.autoPickups !== false) {
+      // a cada ~650 unidades da estrada, uma caixa de um lado: míssil, morteiro, mina, fumaça, suprimentos (rodízio)
+      const kinds = ['missile', 'mine', 'smoke', 'mortar', 'supply', 'missile', 'rocket', 'mortar', 'mine', 'supply'];
+      let acc = 0, k = 0;
+      for (let i = 1; i < ROAD.length; i++) {
+        acc += Math.hypot(ROAD[i].x - ROAD[i - 1].x, ROAD[i].y - ROAD[i - 1].y); if (acc < 480) continue; acc = 0;
+        const q = ROAD[i], pr = ROAD[i - 1], dx = q.x - pr.x, dy = q.y - pr.y, l = Math.hypot(dx, dy) || 1, side = RNG() < 0.5 ? -1 : 1, off = rnd(150, 240) * side;
+        const x = q.x - dy / l * off, y = q.y + dx / l * off; if (x < 80 || y < 80 || x > W - 80 || y > W - 80 || blocked(x, y, -40)) continue;
+        if (PK.some(([px, py]) => Math.hypot(px - x, py - y) < 260)) continue;
+        PK.push([x, y, kinds[k++ % kinds.length]]);
+      }
+    }
+    PK.forEach(([x, y, type], id) => this.pickups.push({ id, x, y, type, t: rnd(0, 6), off: 0 }));
     this.pickupList = this.pickups.slice();
     this.props = this.props.filter((p) => p.struct || this.pickups.every((k) => dist(k, p) > (p.type === 'tree' ? 80 : 95)));
     this.props.forEach((p, id) => { p.id = id; }); this.propList = this.props.slice();
@@ -511,7 +531,8 @@ export class Game {
     for (const pk of this.pickups) if (!pk.taken && pk.off <= 0 && dist(pk, t) < 64) {
       pk.taken = true; if (this.locals.includes(p.i)) Sound.pickup(); this.e({ k: 'k', p: p.i, id: pk.id }); this.addScore(150);
       if (pk.type === 'rocket') { t.pod = true; p.tac.KeyQ.n = Math.min(8, p.tac.KeyQ.n + 4); this.setToast(p, this.touch ? 'LANÇA-FOGUETES EQUIPADO!  Botão 🚀' : 'LANÇA-FOGUETES EQUIPADO!  [Q] SALVA DE 6 FOGUETES', '#ffcf80', 3.5); }
-      else { const init = { KeyE: 4, KeyR: 6, KeyF: 5, KeyC: 5 }; for (const k in init) p.tac[k].n = Math.min(init[k], p.tac[k].n + 2); t.hp = Math.min(100, t.hp + 30); t.shield = 100; this.setToast(p, 'SUPRIMENTOS: MUNIÇÃO RECARREGADA + REPARO', '#bfefff'); }
+      else if (PICK[pk.type]) { const [k, add, cap, name] = PICK[pk.type]; p.tac[k].n = Math.min(cap, p.tac[k].n + add); this.setToast(p, `${name} +${add}`, '#ffe27a', 2.5); }
+      else { for (const k of ['KeyE', 'KeyR', 'KeyF', 'KeyC']) if (p.tac[k].n > 0) p.tac[k].n = Math.min(PICK_CAP[k], p.tac[k].n + 1); t.hp = Math.min(100, t.hp + 30); t.shield = 100; this.setToast(p, 'SUPRIMENTOS: REPARO + MUNIÇÃO', '#bfefff'); }
     }
   }
   fxCannon(p) {

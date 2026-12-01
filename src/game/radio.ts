@@ -15,7 +15,7 @@ export const LINES = {
   start_comboio: 'Bravo-1, o comboio vai partir. Três tanques até a base. Não deixe os zumbis chegarem perto.',
   start_noite: 'Noite sem lua, Bravo-1. Use o farol e procure o brilho verde das casas.',
   start_tempestade: 'Tempestade forte na área. O esquadrão está ilhado. Cuidado com a lama.',
-  start_vila: 'A vila está sob ataque! Proteja o posto de rádio por três minutos.',
+  start_vila: 'A vila está sob ataque! Proteja o posto de rádio por quatro minutos.',
   start_posto: 'Bravo-1, o posto avançado no deserto pede socorro. A horda é grande. Boa sorte.',
   start_meianoite: 'Comboio da meia-noite em movimento. Visibilidade zero. Fique colado neles.',
   start_ninhomae: 'É agora, Bravo-1. A Casa-Mãe está à frente. Destrua tudo e acabe com essa praga.',

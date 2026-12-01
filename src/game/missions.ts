@@ -11,7 +11,7 @@
 //
 // Campos do JSON de uma missão:
 //   type ........ resgate | destruir | guarita | comboio | defesa
-//   road ........ pontos da estrada [[x,y],…]  (mundo 3200×3200; o norte fica no alto da tela)
+//   road ........ pontos da estrada [[x,y],…]  (mundo "world"×"world", padrão 3200; as missões da campanha usam 6400)
 //   start ....... posição/ângulo de J1 e J2
 //   nests ....... casas de zumbi [[x,y]] ou [[x,y,1]] (1 = Casa-Mãe, 4× mais forte)
 //   nestStyle ... 'casa' (casa de madeira infestada) ou 'ninho' (ninho orgânico)
@@ -33,15 +33,15 @@ export const CAMPAIGN_LOCK = false;
 export const MISSION_LIST = [
   { id: 'treino', n: 0, icon: '🎓', name: 'TREINAMENTO', tags: 'Tutorial · pode pular', desc: 'Aprenda a dirigir, mirar, atirar e usar os equipamentos em 7 passos rápidos. Se já sabe jogar, pode pular.' },
   { id: 'resgate', star3: 'allies', n: 1, icon: '🚁', name: 'OPERAÇÃO RESGATE', tags: 'Dia · Resgate', desc: 'Destrua 3 ninhos, resgate o esquadrão e escolte até a extração.' },
-  { id: 'mata', star3: { t: 300 }, n: 2, icon: '🌲', name: 'OPERAÇÃO MATA FECHADA', tags: 'Mata · Destruir', desc: 'Entre no mato fechado e destrua as 5 casas dos zumbis. Elas ficam longe da trilha.' },
-  { id: 'guarita', star3: { t: 330 }, n: 3, icon: '🛖', name: 'GUARITA SITIADA', tags: 'Dia · Proteger', desc: 'Soldados presos numa guarita cercada pela horda. Destrua as 3 casas no caminho e limpe os zumbis em volta da cerca.' },
+  { id: 'mata', star3: { t: 600 }, n: 2, icon: '🌲', name: 'OPERAÇÃO MATA FECHADA', tags: 'Mata · Destruir', desc: 'Entre no mato fechado e destrua as 5 casas dos zumbis. Elas ficam longe da trilha.' },
+  { id: 'guarita', star3: { t: 660 }, n: 3, icon: '🛖', name: 'GUARITA SITIADA', tags: 'Dia · Proteger', desc: 'Soldados presos numa guarita cercada pela horda. Destrua as 3 casas no caminho e limpe os zumbis em volta da cerca.' },
   { id: 'comboio', star3: 'convoy', n: 4, icon: '🏜️', name: 'COMBOIO DO DESERTO', tags: 'Deserto · Escolta', desc: '3 tanques aliados seguem em linha reta até a base. Escolte o comboio: se os 3 caírem, a missão falha.' },
-  { id: 'noite', star3: { t: 330 }, n: 5, icon: '🌙', name: 'NOITE SEM LUA', tags: 'Noite · Destruir', desc: 'Escuridão total: só o farol do tanque ilumina. Ache e destrua as 5 casas dos zumbis.' },
+  { id: 'noite', star3: { t: 660 }, n: 5, icon: '🌙', name: 'NOITE SEM LUA', tags: 'Noite · Destruir', desc: 'Escuridão total: só o farol do tanque ilumina. Ache e destrua as 5 casas dos zumbis.' },
   { id: 'tempestade', star3: 'allies', n: 6, icon: '🌧️', name: 'TEMPESTADE', tags: 'Chuva · Resgate', desc: 'Chuva forte e lama. Destrua 3 ninhos, resgate o esquadrão e chegue à extração.' },
-  { id: 'vila', star3: { base: 60 }, n: 7, icon: '🏘️', name: 'VILA CERCADA', tags: 'Dia · Defesa', desc: 'Defenda o posto de rádio da vila por 3 minutos. As 2 casas zumbis nas bordas mandam reforços.' },
-  { id: 'posto', star3: { t: 360 }, n: 8, icon: '🗼', name: 'POSTO AVANÇADO', tags: 'Deserto · Proteger', desc: 'Uma guarita no deserto cercada por uma horda maior. Destrua 3 casas e liberte os soldados.' },
+  { id: 'vila', star3: { base: 60 }, n: 7, icon: '🏘️', name: 'VILA CERCADA', tags: 'Dia · Defesa', desc: 'Defenda o posto de rádio da vila por 4 minutos. As 2 casas zumbis nas bordas mandam reforços.' },
+  { id: 'posto', star3: { t: 720 }, n: 8, icon: '🗼', name: 'POSTO AVANÇADO', tags: 'Deserto · Proteger', desc: 'Uma guarita no deserto cercada por uma horda maior. Destrua 3 casas e liberte os soldados.' },
   { id: 'meianoite', star3: 'convoy', n: 9, icon: '⛈️', name: 'COMBOIO DA MEIA-NOITE', tags: 'Noite · Chuva · Escolta', desc: 'Noite e temporal: escolte 3 tanques pela estrada reta até a base.' },
-  { id: 'ninhomae', star3: { t: 420 }, n: 10, icon: '🔥', name: 'NINHO-MÃE', tags: 'Anoitecer · Chefão', desc: 'Ao anoitecer, destrua as 4 casas e a Casa-Mãe, guardada por uma horda.' },
+  { id: 'ninhomae', star3: { t: 840 }, n: 10, icon: '🔥', name: 'NINHO-MÃE', tags: 'Anoitecer · Chefão', desc: 'Ao anoitecer, destrua as 4 casas e a Casa-Mãe, guardada por uma horda.' },
 ];
 export const getMission = (id) => MISSION_LIST.find((m) => m.id === id) || MISSION_LIST[0];
 export const missionLabel = (m) => (m.n === 0 ? 'TREINAMENTO' : 'MISSÃO ' + String(m.n).padStart(2, '0'));

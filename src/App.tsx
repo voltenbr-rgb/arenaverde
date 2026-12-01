@@ -133,6 +133,26 @@ export default function App() {
   // Pular o treinamento: conta como visto e já deixa a missão 1 selecionada
   const skipTutorial = () => { markDone('treino'); setDone(doneMissions()); setMission('resgate'); toGarage(); };
   const tutorial = !!cfg?.missionData && cfg.missionData.type === 'tutorial';
+  // fim de missão: próxima missão (vitória) ou tentar de novo (derrota)
+  const curM = end && !end.versus && cfg?.mission ? getMission(cfg.mission) : null;
+  const nextM = curM ? MISSION_LIST.find((m) => m.n === curM.n + 1) : null;
+  const primary = !end || end.mode === 'versus' || end.disconnected || end.mode === 'online' ? null
+    : end.result === 'victory' ? (nextM ? { label: `PRÓXIMA MISSÃO ▶ ${nextM.name.replace('OPERAÇÃO ', '')}`, go: () => startLocal(nextM.id) } : null)
+    : { label: 'TENTAR DE NOVO ▶', go: restart };
+  const primaryRef = useRef<any>(null); primaryRef.current = primary;
+  useEffect(() => {
+    if (!end) return;
+    const k = (e: KeyboardEvent) => { if ((e.code === 'Enter' || e.code === 'NumpadEnter') && primaryRef.current) { e.preventDefault(); primaryRef.current.go(); } };
+    let raf = 0, armed = false; const t0 = performance.now();
+    const pad = () => { // ✕ ou OPTIONS no controle (espera soltar os botões da partida antes)
+      const gp = Array.from((navigator.getGamepads && navigator.getGamepads()) || []).filter(Boolean) as Gamepad[];
+      const down = gp.some((p) => p.buttons[0]?.pressed || p.buttons[9]?.pressed);
+      if (!down && performance.now() - t0 > 600) armed = true; else if (down && armed && primaryRef.current) { primaryRef.current.go(); return; }
+      raf = requestAnimationFrame(pad);
+    };
+    addEventListener('keydown', k); raf = requestAnimationFrame(pad);
+    return () => { removeEventListener('keydown', k); cancelAnimationFrame(raf); };
+  }, [end]);
   const two = mode === 'coop' || mode === 'versus';
   const modeInfo = MODES.find((m) => m.id === mode)!;
   const inGame = screen === 'game' && !!cfg;
@@ -331,10 +351,14 @@ export default function App() {
                 {end.rescuedOf ? <div>{end.rescuedLabel}: {end.rescued}/{end.rescuedOf}</div> : null}
               </div>
               <div className="flex flex-wrap gap-3 justify-center">
-                {end.tutorial && end.result === 'victory' && <button className={green} onClick={() => startLocal('resgate')}>IR PARA A MISSÃO 1 ▶</button>}
-                {end.mode !== 'online' && <button className={end.tutorial ? gray : green} onClick={restart}>{end.tutorial ? 'REPETIR TREINO' : 'JOGAR NOVAMENTE'}</button>}
-                <button className={gray} onClick={toGarage}>TROCAR TANQUE</button>
-                <button className={gray} onClick={toMenu}>MENU</button>
+                {/* botão principal (ENTER / ✕): próxima missão na vitória, tentar de novo na derrota */}
+                {primary && <button className={`${green} w-full sm:w-auto text-lg`} onClick={primary.go} autoFocus>{primary.label} <span className="text-xs opacity-70 ml-1">[ENTER]</span></button>}
+                {end.result === 'victory' && !nextM && !end.tutorial && <div className="w-full text-amber-200 font-black">🏆 CAMPANHA CONCLUÍDA!</div>}
+              </div>
+              <div className="flex flex-wrap gap-2 justify-center mt-3">
+                {end.mode !== 'online' && end.result === 'victory' && <button className={`${gray} text-sm px-4 py-2`} onClick={restart}>{end.tutorial ? 'REPETIR TREINO' : 'JOGAR NOVAMENTE'}</button>}
+                <button className={`${gray} text-sm px-4 py-2`} onClick={toGarage}>TROCAR TANQUE</button>
+                <button className={`${gray} text-sm px-4 py-2`} onClick={toMenu}>MENU</button>
               </div>
             </div>
           )}

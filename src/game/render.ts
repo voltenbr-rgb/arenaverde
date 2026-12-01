@@ -5,7 +5,7 @@ import { worldLenFor } from './tank';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const INIT = { KeyQ: 8, KeyE: 4, KeyR: 6, KeyF: 5, KeyC: 5 };
+const INIT = { KeyQ: 8, KeyE: 6, KeyR: 8, KeyF: 6, KeyC: 6 };
 const FONT = '"Segoe UI", Roboto, Arial, sans-serif';
 
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
@@ -327,7 +327,10 @@ export const RenderMethods = {
   },
 
   drawPickup(g, pk, s) {
-    const rocket = pk.type === 'rocket', col = rocket ? '255,150,40' : '90,200,255', pulse = (Math.sin(this.t * 4 + pk.t) + 1) / 2;
+    const PK = { rocket: ['255,150,40', 'KeyQ', '#ffb347', 'LANÇA-FOGUETES', '#ffcf80'], supply: ['90,200,255', 'SUP', '#e8f6ff', 'SUPRIMENTOS', '#bfefff'],
+      missile: ['255,90,70', 'KeyR', '#ffd0c8', 'MÍSSEIS', '#ffb0a0'], mortar: ['240,200,90', 'KeyC', '#ffe0a0', 'MORTEIROS', '#ffe9a0'],
+      mine: ['200,210,110', 'KeyF', '#e8edb0', 'MINAS', '#e6f0a0'], smoke: ['200,205,215', 'KeyE', '#f0f2f5', 'FUMAÇA', '#e8ecf2'] }[pk.type] || ['90,200,255', 'SUP', '#e8f6ff', 'SUPRIMENTOS', '#bfefff'];
+    const rocket = pk.type === 'rocket', col = PK[0], pulse = (Math.sin(this.t * 4 + pk.t) + 1) / 2;
     g.save(); g.translate(s.x, s.y); g.scale(1, 0.5);
     g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(0, 0, 4, 0, 0, 62); gr.addColorStop(0, `rgba(${col},${0.3 + pulse * 0.2})`); gr.addColorStop(1, `rgba(${col},0)`); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 62, 0, 7); g.fill();
     g.globalCompositeOperation = 'source-over'; g.strokeStyle = `rgba(${col},${0.6 + pulse * 0.4})`; g.lineWidth = 3; g.setLineDash([10, 8]); g.lineDashOffset = -this.t * 30; g.beginPath(); g.arc(0, 0, 42 + pulse * 5, 0, 7); g.stroke(); g.setLineDash([]); g.restore();
@@ -337,8 +340,8 @@ export const RenderMethods = {
     if (rocket) { const x = s.x - 17, y = s.y - h - 6; g.fillStyle = '#56603d'; g.strokeStyle = '#07080a'; g.lineWidth = 1.6; g.fillRect(x, y, 34, 12); g.strokeRect(x, y, 34, 12); g.fillStyle = '#d8b13a'; g.fillRect(x + 2, y + 2, 30, 1.6); for (let c = 0; c < 3; c++) { g.fillStyle = '#141510'; g.beginPath(); g.arc(x + 31, y + 5 + c * 2.5, 1.5, 0, 7); g.fill(); g.fillStyle = '#d33'; g.beginPath(); g.arc(x + 31, y + 5 + c * 2.5, 0.8, 0, 7); g.fill(); } }
     const iy = s.y - h - 30 + bob;
     g.fillStyle = 'rgba(10,14,8,.85)'; g.strokeStyle = `rgb(${col})`; g.lineWidth = 2; g.beginPath(); g.arc(s.x, iy, 14, 0, 7); g.fill(); g.stroke();
-    icon(g, rocket ? 'KeyQ' : 'SUP', s.x, iy, 0.55, rocket ? '#ffb347' : '#e8f6ff');
-    txt(g, rocket ? 'LANÇA-FOGUETES' : 'SUPRIMENTOS', s.x, iy - 20, 10, rocket ? '#ffcf80' : '#bfefff', 'center');
+    icon(g, PK[1], s.x, iy, 0.55, PK[2]);
+    txt(g, PK[3], s.x, iy - 20, 10, PK[4], 'center');
   },
 
   drawNest(g, n, s) {
@@ -524,22 +527,22 @@ export const RenderMethods = {
       txt(g, `x${s.n}`, x + bw - 8, 82, 10, '#ffd84a', 'right');
       g.fillStyle = '#10150c'; g.strokeStyle = 'rgba(200,210,150,.7)'; g.lineWidth = 1.2; rr(g, x + 7, 7, 18, 18, 4); g.fill(); g.stroke(); txt(g, LBL ? LBL[i] : k[3], x + 16, 20, 12, '#fff', 'center');
       if (s.cd > 0 && !empty) { g.save(); rr(g, x + 2, 2, bw - 4, 84, 9); g.clip(); g.fillStyle = 'rgba(0,0,0,.62)'; g.beginPath(); g.moveTo(x + bw / 2, 44); g.arc(x + bw / 2, 44, 80, -Math.PI / 2, -Math.PI / 2 + (s.cd / s.max) * 6.2832); g.closePath(); g.fill(); g.restore(); txt(g, s.cd.toFixed(1), x + bw / 2 + 4, 36, 16, '#fff', 'center'); }
-      if (empty) txt(g, k === 'KeyQ' && !this.tank.pod ? 'ACHE NO MAPA' : 'VAZIO', x + bw / 2, k === 'KeyQ' ? 49 : 38, k === 'KeyQ' ? 9.5 : 11, k === 'KeyQ' ? '#ffcf80' : '#ff7a6a', 'center');
+      if (empty) txt(g, 'ACHE NO MAPA', x + bw / 2, 49, 9.5, '#ffcf80', 'center');
     });
       };
       g.drawImage(this.hudCache('T', keys.map((k) => { const q = this.tac[k]; return q.n + ':' + Math.ceil(q.cd * 10); }).join(',') + '|' + (this.tank.pod ? 1 : 0) + '|' + P.ctrl + '|' + bsc.toFixed(3), BW, BH, draw), vw / 2 - tw * bsc / 2 - 1, vh - 14 - 92 * bsc - 1, BW, BH);
     }
     // ---------- minimapa
-    const ms = this.touch ? Math.min(104, vw * 0.2) : split ? Math.min(112, vw * 0.17) : Math.min(150, vw * 0.2), mx = vw - ms - 14, my = this.touch ? 76 : vh - ms - 14, W = this.W || 3200, mp = (o) => [mx + o.x / 3200 * ms, my + o.y / 3200 * ms];
+    const ms = this.touch ? Math.min(104, vw * 0.2) : split ? Math.min(112, vw * 0.17) : Math.min(150, vw * 0.2), mx = vw - ms - 14, my = this.touch ? 76 : vh - ms - 14, W = this.W || 3200, mp = (o) => [mx + o.x / W * ms, my + o.y / W * ms];
     panel(g, mx - 6, my - 6, ms + 12, ms + 12, 8); g.save(); g.beginPath(); g.rect(mx, my, ms, ms); g.clip();
     if (!this._mm || this._mmS !== Math.round(ms)) {
       const S = 2, c = document.createElement('canvas'); c.width = c.height = Math.round(ms) * S; const cg = c.getContext('2d'); cg.scale(S, S);
-      cg.fillStyle = this.theme && this.theme.ground === 'sand' ? '#5c4a2a' : this.theme && this.theme.night ? '#121a14' : '#1f2a16'; cg.fillRect(0, 0, ms, ms); cg.strokeStyle = '#7a6a45'; cg.lineWidth = 4; cg.lineJoin = 'round'; cg.beginPath(); ROAD.forEach((p, i) => { const a = p.x / 3200 * ms, b = p.y / 3200 * ms; i ? cg.lineTo(a, b) : cg.moveTo(a, b); }); cg.stroke();
+      cg.fillStyle = this.theme && this.theme.ground === 'sand' ? '#5c4a2a' : this.theme && this.theme.night ? '#121a14' : '#1f2a16'; cg.fillRect(0, 0, ms, ms); cg.strokeStyle = '#7a6a45'; cg.lineWidth = 4; cg.lineJoin = 'round'; cg.beginPath(); ROAD.forEach((p, i) => { const a = p.x / W * ms, b = p.y / W * ms; i ? cg.lineTo(a, b) : cg.moveTo(a, b); }); cg.stroke();
       this._mm = c; this._mmS = Math.round(ms);
     }
     g.drawImage(this._mm, mx, my, ms, ms);
     for (const z of this.zombies) { const [a, b] = mp(z); g.fillStyle = '#ff4a3a'; g.fillRect(a - 1, b - 1, 2.2, 2.2); }
-    for (const pk of this.pickups) { const [a, b] = mp(pk); g.fillStyle = pk.type === 'rocket' ? '#ff9a2a' : '#5ac8ff'; g.save(); g.translate(a, b); g.rotate(Math.PI / 4); g.fillRect(-2.6, -2.6, 5.2, 5.2); g.restore(); }
+    for (const pk of this.pickups) { const [a, b] = mp(pk); g.fillStyle = { rocket: '#ff9a2a', supply: '#5ac8ff', missile: '#ff5a46', mortar: '#f0c85a', mine: '#c8d26e', smoke: '#dfe3ea' }[pk.type] || '#5ac8ff'; g.save(); g.translate(a, b); g.rotate(Math.PI / 4); g.fillRect(-2.6, -2.6, 5.2, 5.2); g.restore(); }
     for (const n of this.nests) if (n.hp > 0) { const [a, b] = mp(n); g.fillStyle = '#d65aff'; g.beginPath(); g.arc(a, b, 4, 0, 7); g.fill(); g.strokeStyle = '#000'; g.lineWidth = 1; g.stroke(); }
     this.drawMiniExtra(g, mp);
     for (const a2 of this.allies) if (a2.hp > 0) { const [a, b] = mp(a2); g.fillStyle = a2.freed ? '#6fff6f' : '#ffd84a'; g.fillRect(a - 2, b - 2, 4, 4); }
