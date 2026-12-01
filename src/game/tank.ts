@@ -585,7 +585,7 @@ export class TankRenderer {
   }
 
   draw(g, t, sx, sy, dpr, time) {
-    const r = Math.min(dpr, 1.5); this.ensure(r);
+    const r = Math.min(dpr, 2); this.ensure(r);
     const S = this.S, md = (v, m) => ((v % m) + m) % m;
     const aq = md(Math.round(t.a / STEP), DIRS), tq = md(Math.round(t.ta / STEP), DIRS);
     const phL = md(Math.floor(t.tread - (t.tp || 0)), 5), phR = md(Math.floor(t.tread + (t.tp || 0)), 5);

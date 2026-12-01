@@ -30,7 +30,10 @@ const TAC_DEF = () => ({ KeyQ: { name: 'FOGUETES', n: 0, cd: 0, max: 2.5 }, KeyE
 export const PCOL = ['#ffd84a', '#6fd3ff'];
 export const VERSUS_FRAGS = 5;
 const ZTYPES = ['walker', 'runner', 'brute', 'spitter'], ZSTAT = { walker: [40, 39, 14], runner: [25, 84, 12], brute: [180, 29, 22], spitter: [35, 36, 13] };
-const QUALITY = { dpr: [0.85, 1.1, 1.25], parts: [300, 550, 900] };
+// Qualidade: o nível (q) corta partículas e sombras. A NITIDEZ não cai abaixo da tela:
+//  • PC: resolução da tela (até 2× em telas de alta densidade); aliviando, nunca menos que 1:1
+//  • Celular: 1,25× a 1,5× (telas de celular têm 2–3×; acima disso o custo sobe demais)
+const QUALITY = { pc: [0.8, 0.9, 1], touch: [1.1, 1.3, 1.5], parts: [300, 550, 900] };
 // Ajuste de "sensação" (mais ágil): velocidade, aceleração, curva e giro da torre
 const FEEL = { speed: 1.12, accel: 1.3, turn: 1.22, turret: 2.0 };
 const newTank = (x, y, a) => ({ x, y, a, ta: a, v: 0, turnVel: 0, turretVel: 0, hp: 100, shield: 100, recoil: 0, cannonCd: 0, mgFire: 20, mgCooling: 0, mgT: 0, tread: 0, tp: 0, hit: 0, eq: 14, pod: false });
@@ -107,7 +110,9 @@ export class Game {
     else if (!this.noUp && this.workEMA < 5 && this.frameEMA < 20 && this.q < this.qMax) { this.q++; this.resize(); }
   }
   resize() {
-    this.dpr = Math.min(QUALITY.dpr[this.q], devicePixelRatio || 1); this.partCap = QUALITY.parts[this.q]; this._vig = null;
+    const dev = Math.min(2, devicePixelRatio || 1);
+    this.dpr = this.touch ? Math.min(dev, QUALITY.touch[this.q]) : Math.min(dev, Math.max(1, dev * QUALITY.pc[this.q]));
+    this.partCap = QUALITY.parts[this.q]; this._vig = null;
     this.fullW = innerWidth; this.fullH = innerHeight; this.vw = this.fullW; this.vh = this.fullH; this.vx = 0; this.vy = 0;
     this.c.width = Math.round(this.fullW * this.dpr); this.c.height = Math.round(this.fullH * this.dpr); this.c.style.width = this.fullW + 'px'; this.c.style.height = this.fullH + 'px';
   }
