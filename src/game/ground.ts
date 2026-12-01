@@ -24,13 +24,21 @@ export function roadDist(x, y) { let m = 1e9; for (const p of ROAD) { const d = 
 function hash(x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) >>> 0) / 4294967295; }
 const rng = (seed) => { let s = (seed >>> 0) || 1; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; };
 
+// Telas auxiliares reaproveitadas entre um bloco e outro (antes: 4 telas novas de 512×512 por bloco → coleta de lixo e engasgos)
+const SCR = [];
+function scratch(k, C) {
+  let c = SCR[k]; if (!c || c.width !== C) c = SCR[k] = mk(C, C);
+  const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, C, C);
+  return c;
+}
+
 export class Ground {
-  constructor(A, W) { this.A = A; this.W = W; this.C = 512; this.n = Math.ceil(W / this.C); this.chunks = new Map(); this.pat = null; this.setup([], { x: W - 250, y: W - 250 }); }
+  constructor(A, W) { this.A = A; this.W = W; this.C = 512; this.n = Math.ceil(W / this.C); this.chunks = new Map(); this.fx = []; this.fxSeq = 0; this.pat = null; this.setup([], { x: W - 250, y: W - 250 }); }
   // theme: { tint: cor por cima da grama (ex.: mata mais escura), clearings: nº de clareiras de terra }
   // blobs: áreas extras de terra batida (quintais da vila, pátio da guarita)
   setup(nests, extract, theme = {}, blobs = []) {
     this.theme = theme; this.pat = null;
-    this.chunks.clear(); this.lastL = this.lastR = null; this.nests = nests; this.extract = extract;
+    this.chunks.clear(); this.fx = []; this.ver = (this.ver || 0) + 1; this.lastL = this.lastR = null; this.nests = nests; this.extract = extract;
     const B = this.blobs = [];
     ROAD.forEach((p, i) => { const r = 86 + hash(i, 1) * 36; B.push({ x: p.x, y: p.y, r }); for (let k = 0; k < 2; k++) { const a = hash(i, k + 5) * 6.28, d = r * (0.7 + hash(i, k + 9) * 0.45); B.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, r: 18 + hash(i, k + 12) * 30 }); } });
     nests.forEach((n, i) => { B.push({ x: n.x, y: n.y, r: 140 }); for (let k = 0; k < 7; k++) { const a = k * 0.9 + i, d = 120; B.push({ x: n.x + Math.cos(a) * d, y: n.y + Math.sin(a) * d, r: 40 + hash(i, k) * 30 }); } });
@@ -43,15 +51,29 @@ export class Ground {
   patterns(g) { if (!this.pat) { this.pat = { grass: g.createPattern(this.A.grass, 'repeat'), dirt: g.createPattern(this.A.dirt, 'repeat') }; } return this.pat; }
   get(i, j, make = true) {
     if (i < 0 || j < 0 || i >= this.n || j >= this.n) return null; const k = i * 100 + j; let ch = this.chunks.get(k);
-    if (!ch && make) { ch = this.bake(i, j); this.chunks.set(k, ch); if (this.chunks.size > 64) this.chunks.delete(this.chunks.keys().next().value); } // mapas grandes: guarda só os blocos mais recentes
+    if (!ch && make) {
+      // mapas grandes: guarda até 48 blocos; ao passar disso descarta o MAIS LONGE da câmera e reaproveita a tela dele
+      let spare = null;
+      if (this.chunks.size >= 48) { const f = this.focus || { x: 0, y: 0 }; let far = -1, fk = null; for (const [kk, c] of this.chunks) { const d = Math.hypot(c.ox + this.C / 2 - f.x, c.oy + this.C / 2 - f.y); if (d > far) { far = d; fk = kk; } } spare = this.chunks.get(fk).c; this.chunks.delete(fk); }
+      ch = this.bake(i, j, spare); this.chunks.set(k, ch);
+    }
     return ch;
+  }
+  // Assa com antecedência UM bloco por quadro (o mais próximo ainda não assado) perto da câmera,
+  // assim o chão já está pronto quando aparece na tela e não há engasgo ao andar pelo mapa
+  prebake(x, y, R = 1500) {
+    const C = this.C; this.focus = { x, y }; let best = 1e9, bi = -1, bj = -1;
+    const i0 = Math.max(0, Math.floor((x - R) / C)), i1 = Math.min(this.n - 1, Math.floor((x + R) / C)), j0 = Math.max(0, Math.floor((y - R) / C)), j1 = Math.min(this.n - 1, Math.floor((y + R) / C));
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { if (this.chunks.has(i * 100 + j)) continue; const d = Math.hypot(i * C + C / 2 - x, j * C + C / 2 - y); if (d < R && d < best) { best = d; bi = i; bj = j; } }
+    if (bi >= 0) this.get(bi, bj, true);
   }
   blobPaint(g, b, k, ox, oy, C) {
     const r = b.r * k; if (b.x + r < ox - 4 || b.x - r > ox + C + 4 || b.y + r < oy - 4 || b.y - r > oy + C + 4) return;
     const gr = g.createRadialGradient(b.x, b.y, 0, b.x, b.y, r); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.5, 'rgba(255,255,255,.96)'); gr.addColorStop(.78, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(b.x - r, b.y - r, r * 2, r * 2);
   }
-  bake(i, j) {
-    const C = this.C, c = mk(C, C), g = c.getContext('2d'), ox = i * C, oy = j * C, P = this.patterns(g), R = rng(i * 7919 + j * 104729 + 3);
+  bake(i, j, spare = null) {
+    const C = this.C, c = spare || mk(C, C), g = c.getContext('2d'), ox = i * C, oy = j * C, P = this.patterns(g), R = rng(i * 7919 + j * 104729 + 3);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; if (spare) g.clearRect(0, 0, C, C);
     g.translate(-ox, -oy);
     const sand = this.theme && this.theme.ground === 'sand';
     if (sand) { // deserto: a mesma textura de terra, clareada para areia
@@ -65,18 +87,19 @@ export class Ground {
     // variação tonal ampla
     if (!sand) for (let k = 0; k < 9; k++) { const x = ox + R() * C, y = oy + R() * C, r = 90 + R() * 160, dark = R() < 0.6; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, dark ? 'rgba(8,16,6,.34)' : 'rgba(150,160,70,.16)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
     // máscara de terra
-    const mask = mk(C, C), mg = mask.getContext('2d'); mg.translate(-ox, -oy);
-    const rim = mk(C, C), rg = rim.getContext('2d'); rg.translate(-ox, -oy);
+    const mask = scratch(0, C), mg = mask.getContext('2d'); mg.translate(-ox, -oy);
+    const rim = scratch(1, C), rg = rim.getContext('2d'); rg.translate(-ox, -oy);
     for (const b of this.blobs) { this.blobPaint(mg, b, 1, ox, oy, C); this.blobPaint(rg, b, 1.14, ox, oy, C); }
-    const rimC = mk(C, C), rc = rimC.getContext('2d'); rc.fillStyle = '#21190d'; rc.fillRect(0, 0, C, C); rc.globalCompositeOperation = 'destination-in'; rc.drawImage(rim, 0, 0); 
+    const rimC = scratch(2, C), rc = rimC.getContext('2d'); rc.fillStyle = '#21190d'; rc.fillRect(0, 0, C, C); rc.globalCompositeOperation = 'destination-in'; rc.drawImage(rim, 0, 0); 
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = sand ? 0.18 : 0.55; g.drawImage(rimC, 0, 0); g.restore();
-    const dirt = mk(C, C), dg = dirt.getContext('2d'); dg.translate(-ox, -oy); dg.save(); dg.rotate(Math.PI / 4); dg.fillStyle = P.dirt; dg.fillRect(-5200, -5200, 10400, 10400); dg.restore();
+    const dirt = scratch(3, C), dg = dirt.getContext('2d'); dg.translate(-ox, -oy); dg.save(); dg.rotate(Math.PI / 4); dg.fillStyle = P.dirt; dg.fillRect(-5200, -5200, 10400, 10400); dg.restore();
     if (sand) { dg.fillStyle = 'rgba(200,150,90,.35)'; dg.fillRect(ox, oy, C, C); } // estrada de areia batida
     dg.setTransform(1, 0, 0, 1, 0, 0); dg.globalCompositeOperation = 'destination-in'; dg.drawImage(mask, 0, 0);
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(dirt, 0, 0); g.restore();
     // sulcos da estrada
     g.lineCap = 'round'; g.lineJoin = 'round';
-    for (const off of [-24, 24]) for (const [w, a] of [[18, .05], [11, .08], [5, .12]]) {
+    if (this.theme && this.theme.rail) this.paintRail(g, ox, oy, C);
+    else for (const off of [-24, 24]) for (const [w, a] of [[18, .05], [11, .08], [5, .12]]) {
       g.strokeStyle = `rgba(32,24,12,${a})`; g.lineWidth = w; g.beginPath();
       ROAD.forEach((p, k) => { const q = ROAD[Math.min(k + 1, ROAD.length - 1)], pr = ROAD[Math.max(k - 1, 0)], dx = q.x - pr.x, dy = q.y - pr.y, l = Math.hypot(dx, dy) || 1, x = p.x - dy / l * off, y = p.y + dx / l * off; k ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
     }
@@ -94,10 +117,38 @@ export class Ground {
     }
     return { c, g, ox, oy };
   }
+  // ferrovia: lastro de brita, dormentes de madeira e dois trilhos de aço (gravados no chão)
+  paintRail(g, ox, oy, C) {
+    const off = (P, k, d) => { const q = ROAD[Math.min(k + 1, ROAD.length - 1)], pr = ROAD[Math.max(k - 1, 0)], dx = q.x - pr.x, dy = q.y - pr.y, l = Math.hypot(dx, dy) || 1; return [P.x - dy / l * d, P.y + dx / l * d, dx / l, dy / l]; };
+    const line = (d, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); ROAD.forEach((p, k) => { const [x, y] = off(p, k, d); k ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); };
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    line(0, 64, 'rgba(70,66,58,.55)'); line(0, 50, 'rgba(118,112,100,.55)');
+    // brita
+    const R = rng(Math.round(ox * 3 + oy * 7) + 11);
+    for (let k = 0; k < ROAD.length; k++) { const p = ROAD[k]; if (p.x < ox - 40 || p.x > ox + C + 40 || p.y < oy - 40 || p.y > oy + C + 40) continue;
+      for (let m = 0; m < 9; m++) { const [x, y] = off(p, k, (R() - 0.5) * 50); g.fillStyle = R() < 0.5 ? 'rgba(40,38,34,.45)' : 'rgba(170,165,150,.4)'; g.fillRect(x + (R() - 0.5) * 20, y + (R() - 0.5) * 20, 2 + R() * 2, 2 + R() * 2); } }
+    // dormentes a cada ~22 unidades
+    let acc = 0;
+    for (let k = 1; k < ROAD.length; k++) {
+      const a = ROAD[k - 1], b = ROAD[k], L = Math.hypot(b.x - a.x, b.y - a.y);
+      for (let t = 22 - acc; t < L; t += 22) {
+        const x = a.x + (b.x - a.x) * t / L, y = a.y + (b.y - a.y) * t / L; if (x < ox - 40 || x > ox + C + 40 || y < oy - 40 || y > oy + C + 40) continue;
+        const ux = (b.x - a.x) / L, uy = (b.y - a.y) / L, nx = -uy, ny = ux;
+        g.strokeStyle = '#2a1c10'; g.lineWidth = 9; g.lineCap = 'butt'; g.beginPath(); g.moveTo(x - nx * 26, y - ny * 26); g.lineTo(x + nx * 26, y + ny * 26); g.stroke();
+        g.strokeStyle = '#5a4026'; g.lineWidth = 6; g.beginPath(); g.moveTo(x - nx * 25, y - ny * 25); g.lineTo(x + nx * 25, y + ny * 25); g.stroke();
+      }
+      acc = (acc + L) % 22;
+    }
+    // trilhos
+    g.lineCap = 'round';
+    for (const d of [-15, 15]) { line(d + 1.5, 5, 'rgba(10,10,8,.6)'); line(d, 3.5, '#5b5f63'); line(d - 0.8, 1.4, '#c9ced2'); }
+  }
   forChunks(x, y, r, fn) {
     const C = this.C, i0 = Math.floor((x - r) / C), i1 = Math.floor((x + r) / C), j0 = Math.floor((y - r) / C), j1 = Math.floor((y + r) / C);
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const ch = this.get(i, j); if (ch) fn(ch.g); }
-    this.ver = (this.ver || 0) + 1; // marca o chão como alterado (a camada em cache do render é refeita)
+    // só nos blocos já assados (assar aqui no meio do quadro causava engasgo)
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const ch = this.get(i, j, false); if (ch) fn(ch.g); }
+    // a marca também é pintada direto na camada de chão da tela (sem redesenhar a camada inteira)
+    this.fx.push({ s: ++this.fxSeq, fn }); if (this.fx.length > 300) this.fx.shift();
   }
   crater(x, y, r) {
     const R = rng((x * 31 + y * 17) | 0);

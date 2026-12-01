@@ -10,6 +10,7 @@ import { GameStateAPI } from './GameStateAPI';
 import { RenderMethods } from './render';
 import { Ground, ROAD, roadDist, setRoad, TREE_FALL, TREE_LIE, TREE_FADE } from './ground';
 import { World2 } from './world2';
+import { Train } from './train';
 import { Tutorial } from './tutorial';
 import { Radio, loadVoices, stopVoice, pauseVoice } from './radio';
 import { TankRenderer, worldLenFor, TANKS, mountPoints } from './tank';
@@ -156,7 +157,7 @@ export class Game {
       this.setupMission(M, rnd);
     }
     this.extract = MV.extract ? { x: MV.extract[0], y: MV.extract[1] } : { x: -9000, y: -9000 };
-    this.extractLabel = MV.type === 'comboio' ? 'BASE' : 'EXTRAÇÃO';
+    this.extractLabel = MV.type === 'comboio' ? 'BASE' : MV.type === 'trem' ? 'QUARTEL' : 'EXTRAÇÃO';
     const TH = this.theme, structs = this.versus ? [] : this.setupStructures(M);
     this.ground.setup(this.nests, this.extract, TH, this.versus ? [] : this.structBlobs(M)); this._fr = 0;
     this.structLights = TH.night ? [...(M.outpost ? [{ x: M.outpost[0], y: M.outpost[1], r: 260 }] : []), ...(this.base ? [{ x: this.base.x, y: this.base.y, r: 300 }] : []), ...(M.houses || []).map(([x, y]) => ({ x, y, r: 120 }))] : [];
@@ -560,7 +561,7 @@ export class Game {
     for (const mo of this.mortars) { mo.t += dt; if (mo.t >= mo.T) { mo.done = true; this.explode(mo.x, mo.y, 190, 200, true, mo.o); } }
     for (const mi of this.mines) { mi.arm -= dt; if (mi.arm <= 0 && (this.zombies.some((z) => dist(z, mi) < 30) || hitTank(mi, 38, mi.o))) { mi.done = true; this.explode(mi.x, mi.y, 140, 220, true, mi.o); } }
     for (const s of this.smokes) { s.r = Math.min(120, s.r + dt * 120); s.life -= dt; if (Math.random() < 0.5 * (this.q ? 1 : 0.5)) this.parts.push({ x: s.x + rnd(-s.r, s.r) * 0.6, y: s.y + rnd(-s.r, s.r) * 0.6, z: 5, vx: rnd(-8, 8), vy: rnd(-8, 8), vz: 10, life: 2.5, max: 2.5, k: 'smokeW', s: rnd(20, 40) }); }
-    for (const e of this.enemyShots) { e.x += e.vx * dt; e.y += e.vy * dt; e.life -= dt; for (const q of this.players) if (q.alive && !q.gone && dist(e, q.t) < 40) { e.life = 0; this.damageTank(q, 6); } for (const a of this.allies) if (a.hp > 0 && !a.stay && dist(a, e) < 12) { a.hp -= 10; e.life = 0; } if (e.life > 0) this.shotHitsExtra(e); }
+    for (const e of this.enemyShots) { e.x += e.vx * dt; e.y += e.vy * dt; e.life -= dt; for (const q of this.players) if (q.alive && !q.gone && dist(e, q.t) < 40) { e.life = 0; this.damageTank(q, 6); } for (const a of this.allies) if (a.hp > 0 && (!a.stay || a.guard) && dist(a, e) < 12) { a.hp -= 10; e.life = 0; } if (e.life > 0) this.shotHitsExtra(e); }
     for (const gr of this.grenades) { gr.t += dt; if (gr.t >= gr.T) { gr.done = true; this.smokes.push({ x: gr.x, y: gr.y, r: 10, life: 9 }); for (let i = 0; i < 4; i++) this.parts.push({ x: gr.x, y: gr.y, z: 6, vx: rnd(-30, 30), vy: rnd(-30, 30), vz: rnd(10, 30), life: 2, max: 2, k: 'smokeW', s: rnd(18, 28) }); } }
     if (this.grenades.length) this.grenades = this.grenades.filter((g2) => !g2.done);
     // coletáveis: no versus reaparecem depois de 35 s
@@ -575,7 +576,9 @@ export class Game {
       const count = this.versus ? Math.min(6, 2 + this.wave) : Math.min(14, 4 + this.wave) + (this.players.length > 1 ? 3 : 0);
       if (count >= 8 && this.t - this.rHorde > 50) { this.rHorde = this.t; this.say('horda', 0, false); }
       const SC = this.spawnCenters(alive);
-      for (let i = 0; i < count; i++) { const t = SC.list[i % SC.list.length], a = rnd(0, 6.28), d = rnd(SC.d0, SC.d1); this.spawnZombie(clamp(t.x + Math.cos(a) * d, 20, W - 20), clamp(t.y + Math.sin(a) * d, 20, W - 20)); }
+      // teto global de zumbis vivos (missões longas não acumulam hordas infinitas)
+      const room = Math.max(0, 110 - this.zombies.length);
+      for (let i = 0; i < Math.min(count, room); i++) { const t = SC.list[i % SC.list.length], a = rnd(0, 6.28), d = rnd(SC.d0, SC.d1); this.spawnZombie(clamp(t.x + Math.cos(a) * d, 20, W - 20), clamp(t.y + Math.sin(a) * d, 20, W - 20)); }
     }
     for (const n of this.nests) { if (n.hit > 0) n.hit -= dt; }
     for (const n of this.nests) if (n.hp > 0 && this.nestActive(n)) { n.spawn -= dt; if (n.spawn <= 0) { n.spawn = (this.players.length > 1 ? 3 : 3.8) * (n.big ? 0.6 : 1) * (this.base ? 1.4 : 1); if (this.zombies.length < 90) { this.spawnZombie(n.x + rnd(-60, 60), n.y + rnd(30, 90)); const zn = this.zombies[this.zombies.length - 1]; zn.rise = 0.6; for (let q = 0; q < 4; q++) this.parts.push({ x: zn.x + rnd(-14, 14), y: zn.y + rnd(-8, 8), z: 2, vx: rnd(-40, 40), vy: rnd(-30, 30), vz: rnd(40, 110), life: 0.6, max: 0.6, k: 'debris' }); } } }
@@ -588,7 +591,7 @@ export class Game {
       let target = null, bd = 420; for (const z of this.zombies) { if (Math.abs(z.x - a.x) > 420) continue; const d = dist(a, z); if (d < bd && z.hp > 0) { bd = d; target = z; } }
       if (a.freed) { const i = this.allies.indexOf(a); const fx = lt.x - Math.cos(lt.a) * 100 + Math.cos(i * 1.3) * 78, fy = lt.y - Math.sin(lt.a) * 100 + Math.sin(i * 1.3) * 78; const d = Math.hypot(fx - a.x, fy - a.y); if (d > 25) { a.x += (fx - a.x) / d * Math.min(d, 112 * dt); a.y += (fy - a.y) / d * Math.min(d, 112 * dt); a.walk += dt * 7; a.a = Math.atan2(fy - a.y, fx - a.x); } }
       // soldados presos na guarita só atiram quando o tanque chega para ajudar (senão limpariam a horda sozinhos)
-      if (a.stay && !this.nearestPlayer(a, 700)) target = null;
+      if (a.stay && !a.guard && !this.nearestPlayer(a, 700)) target = null;
       a.cd -= dt; if (target) { a.a = Math.atan2(target.y - a.y, target.x - a.x); if (a.cd <= 0) { a.cd = a.stay ? rnd(0.8, 1.3) : rnd(0.38, 0.68); Sound.allyShot(this.ear(a.x, a.y, 900)); this.bullets.push({ x: a.x + Math.cos(a.a) * 14, y: a.y + Math.sin(a.a) * 14, a: a.a + rnd(-0.08, 0.08), v: 900, life: 0.52, dmg: 7, ally: true }); } }
     }
     // zumbis
@@ -768,4 +771,4 @@ export class Game {
     this.updateParts(dt);
   }
 }
-Object.assign(Game.prototype, RenderMethods, World2, Tutorial, Radio);
+Object.assign(Game.prototype, RenderMethods, World2, Train, Tutorial, Radio);

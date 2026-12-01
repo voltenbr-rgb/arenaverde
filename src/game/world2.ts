@@ -141,11 +141,13 @@ export const World2 = {
     for (const [x, y] of M.houses || []) B.push({ x, y, r: 95 });
     if (M.outpost) B.push({ x: M.outpost[0], y: M.outpost[1], r: 150 });
     if (M.base) B.push({ x: M.base[0], y: M.base[1], r: 230 });
+    if (M.quartel) { const [qx, qy] = M.quartel.at; B.push({ x: qx, y: qy, r: 420 }, { x: qx + 380, y: qy + 380, r: 330 }); }
     return B;
   },
   nearStruct(x, y, M) {
     for (const [hx, hy] of M.houses || []) if (Math.hypot(hx - x, hy - y) < 130) return true;
     if (M.outpost && Math.hypot(M.outpost[0] - x, M.outpost[1] - y) < 230) return true;
+    if (M.quartel && Math.hypot(M.quartel.at[0] - x, M.quartel.at[1] - y) < 900) return true;
     if (M.tut) { for (const [dx, dy] of M.tut.dummies) if (Math.hypot(dx - x, dy - y) < 120) return true; if (Math.hypot(M.tut.move[0] - x, M.tut.move[1] - y) < 140) return true; }
     if (M.base && Math.hypot(M.base[0] - x, M.base[1] - y) < (M.clear || 260)) return true;
     for (const [x1, y1, x2, y2] of M.fences || []) { const dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy || 1, t = clamp(((x - x1) * dx + (y - y1) * dy) / l2, 0, 1); if (Math.hypot(x1 + dx * t - x, y1 + dy * t - y) < 55) return true; }
@@ -153,15 +155,18 @@ export const World2 = {
   },
   setupMission(M, rnd0) {
     const T = M.type;
-    this.convoy = []; this.base = null; this.holdT = 0; this.siegeTot = 0; this.tut = null;
+    this.convoy = []; this.base = null; this.holdT = 0; this.siegeTot = 0; this.tut = null; this.defs = []; this.quartel = null; this.trainLoco = null;
     if (T === 'tutorial') this.setupTutorial(M);
     if (T === 'resgate') { const [sx, sy] = M.squad || [1250, 1150]; for (let i = 0; i < 5; i++) this.allies.push({ x: sx - i * 22, y: sy + i * 18, hp: 60, a: -Math.PI * 0.75, cd: rnd0(0, 1), freed: false, walk: 0, v: i % 4 }); }
     if (T === 'guarita' && M.outpost) { const [ox, oy] = M.outpost; [[-18, -16], [16, -20], [-14, 18], [20, 14]].forEach(([dx, dy], i) => this.allies.push({ x: ox + dx, y: oy + dy, z: 76, stay: true, hp: 60, a: Math.PI * 0.25, cd: rnd0(0, 1), freed: false, walk: 0, v: i % 4 })); }
     if (T === 'defesa' && M.base) { this.base = { x: M.base[0], y: M.base[1], hp: M.base[2] || 500, max: M.base[2] || 500, r: 60 }; this.holdT = M.hold || 180; }
-    if (T === 'comboio' && M.convoy) {
-      // pontos da estrada por distância percorrida (o comboio anda sobre ela)
+    if (T === 'comboio' || T === 'trem') {
+      // pontos da estrada por distância percorrida (o comboio/trem anda sobre ela)
       const cum = [0]; for (let i = 1; i < ROAD.length; i++) cum.push(cum[i - 1] + Math.hypot(ROAD[i].x - ROAD[i - 1].x, ROAD[i].y - ROAD[i - 1].y));
       this.roadCum = cum; this.roadLen = cum[cum.length - 1];
+    }
+    if (T === 'trem') this.setupTrain(M, rnd0);
+    if (T === 'comboio' && M.convoy) {
       const C = M.convoy; (C.kinds || ['abrams', 'leopard', 'challenger']).forEach((kind, i) => {
         const s = (C.lead || 500) - i * (C.gap || 170), p = this.roadAt(s);
         this.convoy.push({ i, kind, R: new TankRenderer(kind, 30, 40), s, sEnd: this.roadLen - 90 - i * 150, hp: 160, max: 160, alive: true, arrived: false, cd: rnd0(0, 0.3), v: 0,
@@ -207,8 +212,9 @@ export const World2 = {
   zTarget(z) {
     let best = null, bd = 1e9;
     for (const q of this.players) if (q.alive && !q.gone) { const d = dist(z, q.t); if (d < bd) { bd = d; best = { tgt: q.t, tgtP: q, kind: 'p', range: 48 + z.r }; } }
-    for (const a of this.allies) if (a.hp > 0 && a.freed && !a.stay) { const d = dist(z, a); if (d < bd) { bd = d; best = { tgt: a, kind: 'a', range: 14 + z.r }; } }
-    for (const c of this.convoy) if (c.alive) { const d = dist(z, c.t); if (d < bd) { bd = d; best = { tgt: c.t, kind: 'c', ref: c, range: 50 + z.r }; } }
+    for (const a of this.allies) if (a.hp > 0 && ((a.freed && !a.stay) || a.guard)) { const d = dist(z, a); if (d < bd) { bd = d; best = { tgt: a, kind: 'a', range: 14 + z.r }; } }
+    for (const c of this.convoy) if (c.alive && !c.gone) { const d = dist(z, c.t); if (d < bd) { bd = d; best = { tgt: c.t, kind: 'c', ref: c, range: (c.train ? 46 : 50) + z.r }; } }
+    for (const d0 of this.defs) if (d0.alive) { const d = dist(z, d0.t); if (d < bd) { bd = d; best = { tgt: d0.t, kind: 'd', ref: d0, range: 50 + z.r }; } }
     if (this.base && this.base.hp > 0) { const d = dist(z, this.base); if (d * 0.55 < bd) { bd = d; best = { tgt: this.base, kind: 'b', range: 62 + z.r }; } }
     if (best) best.bd = dist(z, best.tgt);
     return best;
@@ -217,18 +223,22 @@ export const World2 = {
     const brute = z.type === 'brute';
     if (T.kind === 'p') this.damageTank(T.tgtP, brute ? 9 : 3);
     else if (T.kind === 'c') this.hurtConvoy(T.ref, brute ? 9 : 3);
+    else if (T.kind === 'd') this.hurtDef(T.ref, brute ? 9 : 3);
     else if (T.kind === 'b') { this.base.hp = Math.max(0, this.base.hp - (brute ? 16 : 5)); this.e({ k: 'bh' }); }
     else T.tgt.hp -= brute ? 25 : 10;
   },
   shotHitsExtra(e) {
-    for (const c of this.convoy) if (c.alive && dist(e, c.t) < 40) { e.life = 0; this.hurtConvoy(c, 6); return; }
+    for (const c of this.convoy) if (c.alive && !c.gone && dist(e, c.t) < 40) { e.life = 0; this.hurtConvoy(c, 6); return; }
+    for (const d of this.defs) if (d.alive && dist(e, d.t) < 40) { e.life = 0; this.hurtDef(d, 6); return; }
     if (this.base && this.base.hp > 0 && dist(e, this.base) < 60) { e.life = 0; this.base.hp = Math.max(0, this.base.hp - 5); }
   },
   hurtConvoy(c, d) {
+    if (c.train) return this.hurtTrain(c, d);
     if (!c.alive) return; c.hp -= d; c.t.hit = 0.2;
     if (c.hp <= 0) { c.hp = 0; c.alive = false; this.say('comboio_perda', 0, false); this.explode(c.t.x, c.t.y, 130, 0, true); for (const q of this.players) this.setToast(q, 'UM TANQUE DO COMBOIO FOI DESTRUÍDO!', '#ff8a7a', 3); }
   },
   updateConvoy(dt) {
+    if (this.trainLoco) return this.updateTrain(dt);
     if (!this.convoy.length) return;
     const C = this.mission.convoy || {}, live = this.convoy.filter((c) => c.alive && !c.arrived);
     const mid = live[Math.floor(live.length / 2)];
@@ -254,12 +264,13 @@ export const World2 = {
   },
   // empurra o tanque do jogador para fora dos tanques do comboio
   convoyPush(nx, ny, t) {
-    for (const c of this.convoy) { if (!c.alive) continue; const dx = nx - c.t.x, dy = ny - c.t.y, d = Math.hypot(dx, dy); if (d < 82 && d > 0) { const k = (82 - d) / d; nx += dx * k; ny += dy * k; t.v *= 0.85; } }
+    for (const c of [...this.convoy, ...this.defs]) { if (!c.alive || c.gone) continue; const dx = nx - c.t.x, dy = ny - c.t.y, d = Math.hypot(dx, dy); if (d < 82 && d > 0) { const k = (82 - d) / d; nx += dx * k; ny += dy * k; t.v *= 0.85; } }
     return [nx, ny];
   },
   objectives(nestsLeft, dt) {
     const M = this.mission, T = M.type, tot = this.nests.length, done = tot - nestsLeft;
     if (T === 'tutorial') return this.tutorialStep(dt);
+    if (T === 'trem') return this.trainObjectives(dt);
     if (T === 'destruir') {
       this.progress = done / tot;
       const mom = this.nests.find((n) => n.big && n.hp > 0);
@@ -315,6 +326,7 @@ export const World2 = {
     if (this.mission.type === 'tutorial') return this.tutTarget();
     const T = this.mission.type, nest = this.nests.filter((n) => n.hp > 0).sort((a, b) => dist(a, t) - dist(b, t))[0];
     if (T === 'comboio') { const c = this.convoy.filter((c) => c.alive && !c.arrived).sort((a, b) => b.s - a.s)[0]; if (c && dist(c.t, t) > 700) return c.t; return nest || (c && c.t) || this.extract; }
+    if (T === 'trem') { const L = this.trainLoco; if (!this.trainArr) return L && dist(L.t, t) > 700 ? L.t : nest || this.quartel; const z = this.zombies.filter((z) => z.fin && z.hp > 0).sort((a, b) => dist(a, t) - dist(b, t))[0]; return z && dist(z, t) > 500 ? z : this.quartel; }
     if (T === 'defesa') return this.base && dist(this.base, t) > 900 ? this.base : nest || this.base;
     if (T === 'guarita') return nest || { x: this.mission.outpost[0], y: this.mission.outpost[1] };
     return nest || this.allies.find((a) => a.hp > 0 && !a.freed) || this.extract;
@@ -322,6 +334,7 @@ export const World2 = {
   rescuedInfo() {
     const T = this.mission.type;
     if (T === 'comboio') return { rescued: this.convoy.filter((c) => c.alive).length, rescuedOf: this.convoy.length, rescuedLabel: 'Tanques do comboio' };
+    if (T === 'trem') { const w = this.convoy.filter((c) => !c.loco); return { rescued: w.filter((c) => c.alive).length, rescuedOf: w.length, rescuedLabel: 'Vagões de equipamento' }; }
     if (T === 'resgate' || T === 'guarita') return { rescued: this.allies.filter((a) => a.hp > 0).length, rescuedOf: this.allies.length, rescuedLabel: 'Aliados vivos' };
     if (T === 'defesa') return { rescued: Math.round(this.base.hp / this.base.max * 100), rescuedOf: 100, rescuedLabel: 'Posto de rádio (%)' };
     return null;
@@ -334,10 +347,11 @@ export const World2 = {
   // ---------- rede
   snapExtra() {
     const r = Math.round, r2 = (v) => Math.round(v * 100) / 100;
-    return { C: this.convoy.map((c) => [r(c.t.x), r(c.t.y), r2(c.t.a), r2(c.t.ta), r(c.hp), c.alive ? 1 : 0, r(c.v)]), BH: this.base ? r(this.base.hp) : 0 };
+    return { C: this.convoy.map((c) => [r(c.t.x), r(c.t.y), r2(c.t.a), r2(c.t.ta), r(c.hp), c.alive ? 1 : 0, r(c.v), r2(c.fade ?? 1)]), BH: this.base ? r(this.base.hp) : 0, D: this.defs.map((d) => [r2(d.t.ta), r(d.hp), d.alive ? 1 : 0]) };
   },
   applyExtra(s) {
-    (s.C || []).forEach(([x, y, a, ta, hp, al, v], i) => { const c = this.convoy[i]; if (!c) return; c.tx = x; c.ty = y; c.t.a = a; c.t.ta = ta; c.hp = hp; c.alive = !!al; c.v = v; });
+    (s.C || []).forEach(([x, y, a, ta, hp, al, v, fd], i) => { const c = this.convoy[i]; if (!c) return; c.tx = x; c.ty = y; c.t.a = a; c.t.ta = ta; c.hp = hp; c.alive = !!al; c.v = v; if (fd !== undefined) { c.fade = fd; c.gone = fd <= 0; } });
+    (s.D || []).forEach(([ta, hp, al], i) => { const d = this.defs[i]; if (!d) return; d.t.ta = ta; d.hp = hp; d.alive = !!al; });
     if (this.base && s.BH !== undefined) this.base.hp = s.BH;
   },
   clientExtra(dt) {
@@ -403,8 +417,10 @@ export const World2 = {
     g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(x - bw / 2, y + 1, bw, 7); const gr = g.createLinearGradient(0, y + 1, 0, y + 8); gr.addColorStop(0, c1); gr.addColorStop(1, c2); g.fillStyle = gr; g.fillRect(x - bw / 2, y + 1, bw * clamp(v, 0, 1), 7);
   },
   drawConvoy(g, list, inView) {
+    this.drawDefs(g, list, inView);
     for (const c of this.convoy) {
       const s = this.iso(c.t.x, c.t.y); if (!inView(s, 170, 170)) continue;
+      if (c.train) { if (!c.gone) list.push({ d: c.t.x + c.t.y, f: () => this.drawTrainCar(g, c, s) }); continue; }
       list.push({ d: c.t.x + c.t.y, f: () => {
         if (!c.alive) { g.fillStyle = 'rgba(12,8,6,.75)'; g.beginPath(); g.ellipse(s.x, s.y, 46, 22, 0, 0, 7); g.fill(); return; }
         c.R.draw(g, c.t, s.x, s.y, this.dpr, this.t);
@@ -414,7 +430,9 @@ export const World2 = {
     }
   },
   drawMiniExtra(g, mp) {
-    for (const c of this.convoy) if (c.alive) { const [a, b] = mp(c.t); g.fillStyle = '#6fd3ff'; g.fillRect(a - 3, b - 3, 6, 6); g.strokeStyle = '#000'; g.lineWidth = 1; g.strokeRect(a - 3, b - 3, 6, 6); }
+    for (const d of this.defs) if (d.alive) { const [a, b] = mp(d.t); g.fillStyle = '#8ff07a'; g.fillRect(a - 2.5, b - 2.5, 5, 5); }
+    if (this.quartel) { const [a, b] = mp(this.quartel); g.strokeStyle = '#8ff07a'; g.lineWidth = 1.6; g.strokeRect(a - 6, b - 6, 12, 12); }
+    for (const c of this.convoy) if (c.alive && !c.gone) { const [a, b] = mp(c.t); g.fillStyle = '#6fd3ff'; g.fillRect(a - 3, b - 3, 6, 6); g.strokeStyle = '#000'; g.lineWidth = 1; g.strokeRect(a - 3, b - 3, 6, 6); }
     const M = this.mission;
     if (M.outpost) { const [a, b] = mp({ x: M.outpost[0], y: M.outpost[1] }); g.strokeStyle = '#fff'; g.lineWidth = 1.6; g.strokeRect(a - 4, b - 4, 8, 8); }
     if (this.base) { const [a, b] = mp(this.base); g.fillStyle = '#7fd6ff'; g.beginPath(); g.arc(a, b, 4.5, 0, 7); g.fill(); g.strokeStyle = '#000'; g.stroke(); }

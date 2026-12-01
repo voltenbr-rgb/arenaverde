@@ -122,6 +122,7 @@ export const Tutorial = {
     const s3 = M.star3;
     if (s3 === 'allies') { const n = this.allies.filter((a) => a.hp > 0).length; crit.push({ label: `Esquadrão inteiro vivo (${n}/${this.allies.length})`, ok: n === this.allies.length }); }
     else if (s3 === 'convoy') { const n = this.convoy.filter((c) => c.alive).length; crit.push({ label: `Os 3 tanques do comboio chegaram (${n}/3)`, ok: n === this.convoy.length }); }
+    else if (s3 === 'train') { const w = this.convoy.filter((c) => !c.loco), n = w.filter((c) => c.alive).length; crit.push({ label: `Todos os vagões inteiros (${n}/${w.length})`, ok: n === w.length }); }
     else if (s3 && s3.base) { const v = this.base ? Math.round(this.base.hp / this.base.max * 100) : 0; crit.push({ label: `Posto de rádio acima de ${s3.base}% (${v}%)`, ok: v >= s3.base }); }
     else if (s3 && s3.t) { const m = Math.floor(s3.t / 60), sec = s3.t % 60; crit.push({ label: `Em menos de ${m}:${String(sec).padStart(2, '0')}`, ok: this.t <= s3.t }); }
     return { stars: crit.filter((c) => c.ok).length, crit };

@@ -10,7 +10,7 @@
 //    (deserto, noite, chuva, anoitecer) é desenhado por cima, sem imagens novas.
 //
 // Campos do JSON de uma missão:
-//   type ........ resgate | destruir | guarita | comboio | defesa
+//   type ........ resgate | destruir | guarita | comboio | defesa | trem
 //   road ........ pontos da estrada [[x,y],…]  (mundo "world"×"world", padrão 3200; as missões da campanha usam 6400)
 //   start ....... posição/ângulo de J1 e J2
 //   nests ....... casas de zumbi [[x,y]] ou [[x,y,1]] (1 = Casa-Mãe, 4× mais forte)
@@ -42,6 +42,7 @@ export const MISSION_LIST = [
   { id: 'posto', star3: { t: 720 }, n: 8, icon: '🗼', name: 'POSTO AVANÇADO', tags: 'Deserto · Proteger', desc: 'Uma guarita no deserto cercada por uma horda maior. Destrua 3 casas e liberte os soldados.' },
   { id: 'meianoite', star3: 'convoy', n: 9, icon: '⛈️', name: 'COMBOIO DA MEIA-NOITE', tags: 'Noite · Chuva · Escolta', desc: 'Noite e temporal: escolte 3 tanques pela estrada reta até a base.' },
   { id: 'ninhomae', star3: { t: 840 }, n: 10, icon: '🔥', name: 'NINHO-MÃE', tags: 'Anoitecer · Chefão', desc: 'Ao anoitecer, destrua as 4 casas e a Casa-Mãe, guardada por uma horda.' },
+  { id: 'trem', star3: 'train', n: 11, icon: '🚂', name: 'O TREM BLINDADO', tags: 'Dia · Escolta · Quartel', desc: 'Um trem com os equipamentos do batalhão cruza a mata até o quartel. Proteja os vagões dos zumbis e, na chegada, ajude os tanques do quartel a segurar a horda.' },
 ];
 export const getMission = (id) => MISSION_LIST.find((m) => m.id === id) || MISSION_LIST[0];
 export const missionLabel = (m) => (m.n === 0 ? 'TREINAMENTO' : 'MISSÃO ' + String(m.n).padStart(2, '0'));

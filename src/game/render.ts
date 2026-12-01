@@ -203,19 +203,31 @@ export const RenderMethods = {
     const C0 = (this._gl ||= {}), key = Math.round(this.vx) + '_' + Math.round(this.vy);
     let L = C0[key];
     const moved = L && (Math.abs(cam.x - L.cx) > M - 12 || Math.abs(cam.y - L.cy) > M - 12);
-    const dirty = L && (gd.ver || 0) !== L.ver && this.t - L.t > 0.25;
+    const dirty = L && (gd.ver || 0) !== L.ver;
     if (!L || L.w !== vw || L.h !== vh || L.dpr !== dpr || moved || dirty || L.pending) {
       if (!L || L.w !== vw || L.h !== vh || L.dpr !== dpr) { const c = (L && L.c) || document.createElement('canvas'); c.width = Math.ceil((vw + 2 * M) * dpr); c.height = Math.ceil((vh + 2 * M) * dpr); L = C0[key] = { c, w: vw, h: vh, dpr }; }
       const lg = L.c.getContext('2d'); lg.setTransform(1, 0, 0, 1, 0, 0); lg.fillStyle = '#0d130a'; lg.fillRect(0, 0, L.c.width, L.c.height); lg.setTransform(dpr, 0, 0, dpr, 0, 0);
       L.pending = !this.paintGround(lg, vw + 2 * M, vh + 2 * M, cam.x - M, cam.y - M);
-      L.cx = cam.x; L.cy = cam.y; L.ver = gd.ver || 0; L.t = this.t;
+      L.cx = cam.x; L.cy = cam.y; L.ver = gd.ver || 0; L.t = this.t; L.seq = gd.fxSeq;
+    } else if (L.seq !== gd.fxSeq) {
+      // marcas novas (trilhas, crateras, sangue): pinta só elas por cima da camada já pronta
+      const lg = L.c.getContext('2d'), F = gd.fx;
+      if (!F.length || F[0].s > L.seq + 1) L.ver = -1;
+      else {
+        lg.setTransform(dpr, 0, 0, dpr, 0, 0); lg.transform(1, 0.5, -1, 0.5, -(L.cx - M) + vw / 2, -(L.cy - M) + vh / 2);
+        for (const f of F) if (f.s > L.seq) { lg.save(); f.fn(lg); lg.restore(); }
+        lg.setTransform(1, 0, 0, 1, 0, 0);
+      }
+      L.seq = gd.fxSeq;
     }
+    // adianta o chão: assa um bloco por quadro em volta da câmera antes de ele aparecer
+    if (!L.pending) gd.prebake(cam.y + cam.x / 2, cam.y - cam.x / 2);
     const dx = Math.round((-M - (cam.x - L.cx)) * dpr) / dpr, dy = Math.round((-M - (cam.y - L.cy)) * dpr) / dpr;
     g.drawImage(L.c, dx, dy, vw + 2 * M, vh + 2 * M);
   },
   // Desenha os blocos do terreno visíveis numa área (w×h) com a câmera deslocada; devolve false se faltou assar blocos
   paintGround(g, w, h, camX, camY) {
-    const gd = this.ground, C = gd.C, n = gd.n; this._fr = (this._fr || 0) + 1; let budget = this._fr < 3 ? 40 : 4, complete = true;
+    const gd = this.ground, C = gd.C, n = gd.n; this._fr = (this._fr || 0) + 1; let budget = this._fr < 3 ? 40 : 2, complete = true;
     const offX = -camX + this.vw / 2, offY = -camY + this.vh / 2;
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
       const ox = i * C, oy = j * C, x0 = ox - oy - C + offX, x1 = ox - oy + C + offX, y0 = (ox + oy) / 2 + offY, y1 = (ox + oy + 2 * C) / 2 + offY;
@@ -240,7 +252,7 @@ export const RenderMethods = {
     }
     // feixe de extração
     { const e = this.extract, s = this.iso(e.x, e.y); if (s.x > -200 && s.x < vw + 200 && s.y > -100 && s.y < vh + 400) {
-      const open = this.extractLabel === 'BASE' || this.nests.every(n => n.hp <= 0), a = (open ? 0.5 : 0.18) + Math.sin(this.t * 3) * 0.06;
+      const open = this.extractLabel === 'BASE' || this.extractLabel === 'QUARTEL' || this.nests.every(n => n.hp <= 0), a = (open ? 0.5 : 0.18) + Math.sin(this.t * 3) * 0.06;
       g.globalCompositeOperation = 'lighter'; const gr = g.createLinearGradient(0, s.y - 340, 0, s.y); gr.addColorStop(0, 'rgba(255,220,90,0)'); gr.addColorStop(1, `rgba(255,220,90,${a})`); g.fillStyle = gr; g.beginPath(); g.moveTo(s.x - 70, s.y); g.lineTo(s.x - 26, s.y - 340); g.lineTo(s.x + 26, s.y - 340); g.lineTo(s.x + 70, s.y); g.closePath(); g.fill(); g.globalCompositeOperation = 'source-over';
       txt(g, '▼ ' + (this.extractLabel || 'EXTRAÇÃO'), s.x, s.y - 52, 15, open ? '#ffe27a' : '#9a9680', 'center');
     } }
@@ -392,11 +404,11 @@ export const RenderMethods = {
 
   drawSoldier(g, a, s) {
     const sp = this.A.soldiers[a.v], w = sp.w, h = sp.h, flip = (Math.cos(a.a) - Math.sin(a.a)) < 0 ? -1 : 1, bob = a.freed ? Math.abs(Math.sin(a.walk)) * 2 : 0;
-    if (!a.freed) { g.save(); g.translate(s.x, s.y); g.scale(1, 0.5); g.strokeStyle = `rgba(255,216,74,${0.5 + Math.sin(this.t * 5) * 0.4})`; g.lineWidth = 4; g.beginPath(); g.arc(0, 0, 26 + Math.sin(this.t * 5) * 4, 0, 7); g.stroke(); g.restore(); }
+    if (!a.freed && !a.guard) { g.save(); g.translate(s.x, s.y); g.scale(1, 0.5); g.strokeStyle = `rgba(255,216,74,${0.5 + Math.sin(this.t * 5) * 0.4})`; g.lineWidth = 4; g.beginPath(); g.arc(0, 0, 26 + Math.sin(this.t * 5) * 4, 0, 7); g.stroke(); g.restore(); }
     const dpr = this.dpr;
     if (this.q > 0) { g.save(); g.globalAlpha = 0.32; g.transform(1, 0, -0.5, -0.2, s.x, s.y + 1); g.scale(flip, 1); g.drawImage(scaledSprite('A' + a.v, dpr, sp, 'shadow'), -w / 2, -h, w, h); g.restore(); }
     g.save(); g.translate(s.x, s.y + 3); g.scale(flip, 1); g.drawImage(scaledSprite('A' + a.v, dpr, sp, 'img'), -w / 2, -h - bob, w, h); g.restore();
-    if (!a.freed) txt(g, 'SOS', s.x, s.y - h - 12 + Math.sin(this.t * 6) * 2, 13, '#ffd84a', 'center');
+    if (!a.freed && !a.guard) txt(g, 'SOS', s.x, s.y - h - 12 + Math.sin(this.t * 6) * 2, 13, '#ffd84a', 'center');
     const bw = 24, y = s.y - h - (a.freed ? 6 : 0); g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(s.x - bw / 2 - 1, y - 1, bw + 2, 5); g.fillStyle = '#6f4'; g.fillRect(s.x - bw / 2, y, bw * a.hp / 60, 3);
   },
 

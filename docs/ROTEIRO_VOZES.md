@@ -30,6 +30,12 @@ Pode colocar aos poucos: as frases que ainda não tiverem arquivo continuam com 
 | `start_posto.mp3` | Início da missão 08 | Bravo-1, o posto avançado no deserto pede socorro. A horda é grande. Boa sorte. |
 | `start_meianoite.mp3` | Início da missão 09 | Comboio da meia-noite em movimento. Visibilidade zero. Fique colado neles. |
 | `start_ninhomae.mp3` | Início da missão 10 | É agora, Bravo-1. A Casa-Mãe está à frente. Destrua tudo e acabe com essa praga. |
+| `start_trem.mp3` | Início da missão 11 | Bravo-1, o trem blindado vai partir com os equipamentos do batalhão. Leve ele inteiro até o quartel. |
+| `trem_espera.mp3` | Trem parado esperando a escolta | O trem parou, Bravo-1. Fique perto dos vagões! |
+| `trem_vagao.mp3` | Vagão destruído | Perdemos um vagão de equipamentos! |
+| `trem_perigo.mp3` | Locomotiva muito danificada | A locomotiva está muito danificada! Tire esses zumbis de cima dela! |
+| `quartel_ataque.mp3` | Horda cercando o quartel | Aqui é o quartel! A horda está chegando com tudo. Precisamos de apoio! |
+| `trem_chegou.mp3` | Trem chegou ao quartel | O trem chegou! Descarregando. Segurem o ataque final! |
 | `alvo_1.mp3` | Casa/ninho destruído (1ª, 4ª…) | Alvo destruído! Bom tiro, Bravo-1. |
 | `alvo_2.mp3` | Casa/ninho destruído (2ª, 5ª…) | Mais uma no chão. Continue assim. |
 | `alvo_3.mp3` | Casa/ninho destruído (3ª, 6ª…) | Ninho eliminado. Siga em frente. |
