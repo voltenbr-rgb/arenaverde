@@ -318,7 +318,7 @@ export default function App() {
       {/* ------------------------------------------------ EM JOGO */}
       {inGame && !end && (
         <div className="absolute top-2 right-2 flex gap-2 z-20">
-          {cfg.mode === 'online' && <VoiceControls compact net={cfg.net} />}
+          {cfg.mode === 'online' && !touch && <VoiceControls compact net={cfg.net} />}
           {CAN_FS && <button onClick={toggleFs} title="Tela cheia" className="w-12 h-12 rounded-lg bg-gradient-to-b from-stone-700 to-stone-900 border-2 border-stone-400/60 text-white text-xl font-black shadow-lg">{fs ? '🗗' : '⛶'}</button>}
           <button onClick={() => setVolOpen((o) => !o)} title="Volume" className="w-12 h-12 rounded-lg bg-gradient-to-b from-stone-700 to-stone-900 border-2 border-stone-400/60 text-white text-xl shadow-lg">{muted ? '🔇' : '🔊'}</button>
           <button onClick={() => game.current?.togglePause()} title="Pausa [P]" className="w-12 h-12 rounded-lg bg-gradient-to-b from-stone-700 to-stone-900 border-2 border-stone-400/60 text-white text-lg font-black shadow-lg">{paused ? '▶' : 'II'}</button>
@@ -333,6 +333,8 @@ export default function App() {
       {inGame && tutorial && !end && !paused && cfg.mode !== 'online' && (
         <button onClick={skipTutorial} className="absolute left-3 z-20 px-3 py-2 rounded-lg bg-black/70 border-2 border-amber-300/70 text-amber-200 text-xs font-black tracking-wider shadow-lg" style={{ top: touch ? 146 : 204 }}>PULAR TREINAMENTO ⏭</button>
       )}
+      {/* celular: voz fica à esquerda, abaixo do painel (o canto direito é dos botões do jogo) */}
+      {inGame && touch && !end && !paused && cfg.mode === 'online' && <div className="absolute left-2 z-20 flex gap-2" style={{ top: 134 }}><VoiceControls compact net={cfg.net} /></div>}
       {inGame && touch && !end && !paused && <TouchControls layout={split ? 'split' : 'full'} extraBtn={CAN_FS} getGame={() => game.current} />}
       {inGame && touch && portrait && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#070a05] text-center p-6 touch-auto" style={{ backgroundImage: 'radial-gradient(circle at 50% 40%, rgba(120,160,60,.18), transparent 60%)' }}>

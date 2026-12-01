@@ -142,7 +142,7 @@ export class Net {
       this.mic ||= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 16000 } });
       this.micOn = true; ls.set(LSK.mic, '1'); this._call(); this.emit('voice'); return true;
     } catch (e) {
-      this.micOn = false; this.voiceErr = e?.name === 'NotAllowedError' ? 'Microfone bloqueado: permita o acesso no navegador.' : 'Não foi possível usar o microfone.'; this.emit('voice'); return false;
+      this.micOn = false; this.voiceErr = e?.name === 'NotAllowedError' ? 'Microfone bloqueado. Toque no cadeado ao lado do endereço do site, permita o microfone e tente de novo.' : e?.name === 'NotFoundError' ? 'Nenhum microfone encontrado neste aparelho.' : 'Não foi possível usar o microfone.'; this.emit('voice'); setTimeout(() => { this.voiceErr = ''; this.emit('voice'); }, 9000); return false;
     }
   }
   _call() {

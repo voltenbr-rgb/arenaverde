@@ -11,6 +11,7 @@ export default function VoiceControls({ net, compact = false }: { net: Net | nul
   if (compact) {
     const b = 'relative w-12 h-12 rounded-lg bg-gradient-to-b from-stone-700 to-stone-900 border-2 text-white text-xl shadow-lg';
     return (<>
+      {n.voiceErr && <div className="absolute top-full mt-1 right-0 w-64 text-xs text-red-200 bg-red-950/90 border border-red-600 rounded p-2 z-30">{n.voiceErr}</div>}
       <button onClick={mic} title="Microfone" className={`${b} ${n.micOn ? 'border-lime-400' : 'border-stone-400/60 opacity-80'}`}>🎤{!n.micOn && <span className="absolute inset-0 flex items-center justify-center text-red-500 text-3xl font-black">／</span>}</button>
       <button onClick={hear} title="Ouvir parceiro" className={`${b} ${n.hear ? 'border-sky-400' : 'border-stone-400/60 opacity-80'}`}>🎧{!n.hear && <span className="absolute inset-0 flex items-center justify-center text-red-500 text-3xl font-black">／</span>}{n.partnerMic && n.hear && <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-lime-400 animate-pulse" />}</button>
     </>);
