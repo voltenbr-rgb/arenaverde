@@ -55,9 +55,32 @@ type HudItem = { x?: number; y?: number; opacity: number };
 type HudConfig = Record<string, HudItem>;
 const HUD_KEY = 'arenaverde-hud-v1';
 function loadHud(): HudConfig { try { return JSON.parse(localStorage.getItem(HUD_KEY) || '{}'); } catch { return {}; } }
-type BtnProps = { id: string; label: string; icon: string; size: number; style: React.CSSProperties; color: string; onDown: () => void; onUp?: () => void; editing: boolean; item?: HudItem; onSave: (id: string, item: HudItem) => void; root: React.RefObject<HTMLDivElement | null> };
-function Btn({ id, label, icon, size, style, color, onDown, onUp, editing, item, onSave, root }: BtnProps) {
+// Estado mostrado em cima do botão: usos restantes (n), recarga (cd segundos de max) ou vazio
+export type BtnStat = { n?: number; cd: number; max: number; empty?: boolean } | null;
+type BtnProps = { id: string; label: string; icon: string; size: number; style: React.CSSProperties; color: string; onDown: () => void; onUp?: () => void; editing: boolean; item?: HudItem; onSave: (id: string, item: HudItem) => void; root: React.RefObject<HTMLDivElement | null>; stat?: () => BtnStat };
+function Btn({ id, label, icon, size, style, color, onDown, onUp, editing, item, onSave, root, stat }: BtnProps) {
   const ref = useRef<HTMLButtonElement>(null), drag = useRef<number>(-1), draft = useRef<HudItem | null>(null);
+  const ringR = useRef<SVGCircleElement>(null), shadeR = useRef<HTMLSpanElement>(null), timeR = useRef<HTMLSpanElement>(null), cntR = useRef<HTMLSpanElement>(null), xR = useRef<HTMLSpanElement>(null);
+  // Atualiza contador/recarga/vazio direto no DOM ~10x por segundo (sem redesenhar o React)
+  useEffect(() => {
+    if (!stat) return; let alive = true, last = '';
+    const C = 2 * Math.PI * ((size - 6) / 2 - 2.5);
+    const tick = () => {
+      if (!alive) return; const S = stat();
+      const n = S?.n, empty = !!S && (S.empty || n === 0), k = S && S.cd > 0 && !empty ? Math.min(1, S.cd / (S.max || 1)) : 0, sec = S && S.cd > 0 ? (S.cd < 1 ? S.cd.toFixed(1) : String(Math.ceil(S.cd))) : '';
+      const sig = `${n}|${empty}|${k.toFixed(2)}|${sec}`;
+      if (sig !== last) {
+        last = sig;
+        if (ringR.current) { ringR.current.style.strokeDashoffset = String(C * (1 - k)); ringR.current.style.opacity = k > 0 ? '1' : '0'; }
+        if (shadeR.current) { shadeR.current.style.opacity = k > 0 || empty ? '1' : '0'; shadeR.current.style.background = empty ? 'rgba(20,20,20,.72)' : 'rgba(0,0,0,.55)'; }
+        if (timeR.current) { timeR.current.textContent = k > 0 ? sec : ''; }
+        if (cntR.current) { cntR.current.textContent = n === undefined ? '' : String(n); cntR.current.style.display = n === undefined ? 'none' : 'flex'; cntR.current.style.background = empty ? '#7a1f1f' : '#111'; }
+        if (xR.current) xR.current.style.opacity = empty ? '1' : '0';
+      }
+      setTimeout(() => alive && requestAnimationFrame(tick), 100);
+    };
+    tick(); return () => { alive = false; };
+  }, [stat, size]);
   const [preview, setPreview] = useState<HudItem | null>(null);
   useEffect(() => {
     const b = ref.current!; let pointer = -1;
@@ -94,12 +117,22 @@ function Btn({ id, label, icon, size, style, color, onDown, onUp, editing, item,
       style={{ width: size, height: size, ...positionStyle, opacity: active?.opacity ?? 0.9, touchAction: 'none', background: `radial-gradient(circle at 35% 30%, ${color}ee, ${color}88 60%, #000a)`, border: '3px solid rgba(255,255,255,.55)', boxShadow: '0 4px 14px rgba(0,0,0,.55)', textShadow: '0 1px 2px #000' }}>
       <span style={{ fontSize: size * 0.34, lineHeight: 1 }}>{icon}</span>
       <span style={{ fontSize: Math.max(8, size * 0.13), letterSpacing: '.05em', marginTop: 2 }}>{label}</span>
+      {stat && <>
+        {/* recarga: o botão escurece e um anel claro vai se fechando, com os segundos no meio */}
+        <span ref={shadeR} className="absolute inset-0 rounded-full pointer-events-none transition-opacity" style={{ background: 'rgba(0,0,0,.55)', opacity: 0 }} />
+        <svg className="absolute inset-0 pointer-events-none" width={size - 6} height={size - 6} style={{ transform: 'rotate(-90deg)' }}>
+          <circle ref={ringR} cx={(size - 6) / 2} cy={(size - 6) / 2} r={(size - 6) / 2 - 2.5} fill="none" stroke="#ffe27a" strokeWidth={4} strokeLinecap="round" strokeDasharray={2 * Math.PI * ((size - 6) / 2 - 2.5)} style={{ strokeDashoffset: 0, opacity: 0 }} />
+        </svg>
+        <span ref={timeR} className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ fontSize: size * 0.36, color: '#fff', textShadow: '0 0 4px #000, 0 1px 2px #000' }} />
+        <span ref={cntR} className="absolute -top-1 -right-1 rounded-full items-center justify-center pointer-events-none" style={{ minWidth: 20, height: 20, padding: '0 5px', fontSize: 12, border: '2px solid rgba(255,255,255,.75)', display: 'none' }} />
+        <span ref={xR} className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ fontSize: size * 0.62, color: '#ff5a4a', textShadow: '0 0 4px #000', opacity: 0 }}>✕</span>
+      </>}
     </button>
   );
 }
 const TACS: [string, string, string, string][] = [['KeyQ', '🚀', 'FOGUETE', '#c56a1a'], ['KeyE', '💨', 'FUMAÇA', '#5f6b72'], ['KeyR', '🎯', 'MÍSSIL', '#a33b2b'], ['KeyF', '✴️', 'MINA', '#6b6b2a'], ['KeyC', '🧨', 'MORTEIRO', '#7a5a22']];
 
-export default function TouchControls({ layout, extraBtn = false }: { layout: 'full' | 'split'; extraBtn?: boolean }) {
+export default function TouchControls({ layout, extraBtn = false, getGame }: { layout: 'full' | 'split'; extraBtn?: boolean; getGame?: () => any }) {
   useEffect(() => { TouchState.reset(); return () => TouchState.reset(); }, [layout]);
   const T = (i: 0 | 1) => TouchState.p[i] as any;
   const root = useRef<HTMLDivElement>(null);
@@ -108,16 +141,23 @@ export default function TouchControls({ layout, extraBtn = false }: { layout: 'f
   const [selected, setSelected] = useState('cannon');
   const saveItem = (id: string, item: HudItem) => setHud((old) => { const next = { ...old, [id]: item }; try { localStorage.setItem(HUD_KEY, JSON.stringify(next)); } catch { /* */ } return next; });
   const setOpacity = (value: number) => saveItem(selected, { ...(hud[selected] || {}), opacity: value });
+  // Estado de cada botão lido do jogo (jogador local nº i). Sem jogo (ainda carregando) = nada.
+  const statRefs = useRef<Record<string, () => BtnStat>>({});
+  const pl = (i: number) => { const g = getGame?.(); if (!g) return null; return layout === 'full' ? g.players[g.locals[0]] : g.players[i]; };
+  const memo = (k: string, f: () => BtnStat) => (statRefs.current[k] ||= f);
+  const tacStat = (i: number, code: string) => memo(`t${i}${code}`, () => { const p = pl(i); const s = p?.tac?.[code]; return s ? { n: s.n, cd: s.cd, max: s.max, empty: s.n <= 0 } : null; });
+  const cannonStat = (i: number) => memo(`c${i}`, () => { const p = pl(i); return p ? { cd: p.t.cannonCd, max: 2.5 } : null; });
+  const mgStat = (i: number) => memo(`m${i}`, () => { const p = pl(i); return p ? { cd: p.t.mgCooling, max: 10 } : null; });
   const actionButtons = layout === 'full'
     ? [
-      { id: 'cannon', label: 'CANHÃO', icon: '💥', size: 96, color: '#c0392b', style: { right: 22, bottom: 26 }, down: () => { T(0).fireL = true; }, up: () => { T(0).fireL = false; } },
-      { id: 'mg', label: 'METRALH.', icon: '🔫', size: 74, color: '#b7791f', style: { right: 132, bottom: 20 }, down: () => { T(0).fireR = true; }, up: () => { T(0).fireR = false; } },
-      ...TACS.map(([code, icon, label, color], i) => ({ id: `tac-${code}`, label, icon, size: 54, color, style: { right: 18 + i * 60, bottom: 136 }, down: () => { T(0).tac.push(code); } })),
+      { id: 'cannon', label: 'CANHÃO', icon: '💥', size: 96, color: '#c0392b', style: { right: 22, bottom: 26 }, down: () => { T(0).fireL = true; }, up: () => { T(0).fireL = false; }, stat: cannonStat(0) },
+      { id: 'mg', label: 'METRALH.', icon: '🔫', size: 74, color: '#b7791f', style: { right: 132, bottom: 20 }, down: () => { T(0).fireR = true; }, up: () => { T(0).fireR = false; }, stat: mgStat(0) },
+      ...TACS.map(([code, icon, label, color], i) => ({ id: `tac-${code}`, label, icon, size: 54, color, style: { right: 18 + i * 60, bottom: 136 }, down: () => { T(0).tac.push(code); }, stat: tacStat(0, code) })),
     ]
     : [0, 1].flatMap((i) => {
       const side = i === 0 ? 'left' : 'right';
       return [
-        { id: `p${i}-cannon`, label: 'CANHÃO', icon: '💥', size: 76, color: '#c0392b', style: { [side]: '31%', bottom: 22 }, down: () => { T(i as 0 | 1).fireL = true; }, up: () => { T(i as 0 | 1).fireL = false; } },
+        { id: `p${i}-cannon`,  label: 'CANHÃO', icon: '💥', size: 76, color: '#c0392b', style: { [side]: '31%', bottom: 22 }, down: () => { T(i as 0 | 1).fireL = true; }, up: () => { T(i as 0 | 1).fireL = false; }, stat: cannonStat(i) },
         { id: `p${i}-mg`, label: 'METRALH.', icon: '🔫', size: 60, color: '#b7791f', style: { [side]: 'calc(31% + 84px)', bottom: 18 }, down: () => { T(i as 0 | 1).fireR = true; }, up: () => { T(i as 0 | 1).fireR = false; } },
         { id: `p${i}-special`, label: 'ESPECIAL', icon: '★', size: 56, color: '#6a4fb3', style: { [side]: '31%', bottom: 108 }, down: () => { T(i as 0 | 1).tac.push('AUTO'); } },
       ];
@@ -134,7 +174,7 @@ export default function TouchControls({ layout, extraBtn = false }: { layout: 'f
           const side = i === 0 ? 'left' : 'right', color = i === 0 ? '#ffd84a' : '#6fd3ff';
           return <Stick key={i} player={i} kind="move" zone={{ [side]: 0, bottom: 0, width: '30%', height: '70%' } as any} home={{ x: i === 0 ? '90px' : 'calc(100% - 90px)', y: 'calc(100% - 95px)' }} color={color} hint={`J${i + 1} MOVER`} />;
         })}</div>}
-        {actionButtons.map((b) => <Btn key={b.id} {...b} editing={editing} item={hud[b.id]} onSave={saveItem} root={root} onDown={b.down} onUp={b.up} />)}
+        {actionButtons.map((b: any) => <Btn key={b.id} {...b} editing={editing} item={hud[b.id]} onSave={saveItem} root={root} onDown={b.down} onUp={b.up} stat={b.stat} />)}
       </div>
       {/* Ao lado dos botões de som e pausa, para não cobrir o painel de status */}
       <div className={`absolute ${extraBtn ? 'right-[11rem]' : 'right-[7.5rem]'} top-2 z-40 pointer-events-auto flex flex-col items-end gap-2`}>

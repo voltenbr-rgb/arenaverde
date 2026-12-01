@@ -263,7 +263,7 @@ export default function App() {
       {inGame && tutorial && !end && !paused && (
         <button onClick={skipTutorial} className="absolute left-3 z-20 px-3 py-2 rounded-lg bg-black/70 border-2 border-amber-300/70 text-amber-200 text-xs font-black tracking-wider shadow-lg" style={{ top: touch ? 146 : 204 }}>PULAR TREINAMENTO ⏭</button>
       )}
-      {inGame && touch && !end && !paused && <TouchControls layout={split ? 'split' : 'full'} extraBtn={CAN_FS} />}
+      {inGame && touch && !end && !paused && <TouchControls layout={split ? 'split' : 'full'} extraBtn={CAN_FS} getGame={() => game.current} />}
       {inGame && touch && portrait && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#070a05] text-center p-6 touch-auto" style={{ backgroundImage: 'radial-gradient(circle at 50% 40%, rgba(120,160,60,.18), transparent 60%)' }}>
           <div className="max-w-xs">
