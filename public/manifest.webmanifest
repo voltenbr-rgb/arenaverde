@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "Operação Resgate — Tank Tactical",
+  "short_name": "Op. Resgate",
+  "description": "Tanques contra hordas de zumbis: campanha, cooperativo, versus e online com amigos.",
+  "lang": "pt-BR",
+  "start_url": "/?app=1#jogar",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#0d130a",
+  "theme_color": "#0d130a",
+  "categories": ["games"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

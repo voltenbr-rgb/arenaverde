@@ -19,6 +19,7 @@ import Landing from './landing/Landing';
 import IntroVideo, { introSeen } from './components/IntroVideo';
 import VolumePanel from './components/VolumePanel';
 import EcoToggle from './components/EcoToggle';
+import InstallButton from './components/InstallButton';
 import CoopLobby, { type Device } from './components/CoopLobby';
 
 type Mode = 'solo' | 'coop' | 'versus' | 'online';
@@ -274,6 +275,7 @@ export default function App() {
                   </button>
                 ))}
               </div>
+              <InstallButton />
               <div className="mt-4 max-w-3xl"><EcoToggle /></div>
               {savedRoom && (
                 <button disabled={!assets} onClick={backToRoom} className="mt-3 w-full max-w-3xl text-left rounded-xl border-2 border-sky-400/80 p-3 bg-sky-950/70 hover:bg-sky-900/80 flex items-center gap-3 disabled:opacity-50">
