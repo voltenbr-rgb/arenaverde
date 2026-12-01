@@ -18,6 +18,7 @@ import TouchControls from './components/TouchControls';
 import Landing from './landing/Landing';
 import IntroVideo, { introSeen } from './components/IntroVideo';
 import VolumePanel from './components/VolumePanel';
+import EcoToggle from './components/EcoToggle';
 import CoopLobby, { type Device } from './components/CoopLobby';
 
 type Mode = 'solo' | 'coop' | 'versus' | 'online';
@@ -273,6 +274,7 @@ export default function App() {
                   </button>
                 ))}
               </div>
+              <div className="mt-4 max-w-3xl"><EcoToggle /></div>
               {savedRoom && (
                 <button disabled={!assets} onClick={backToRoom} className="mt-3 w-full max-w-3xl text-left rounded-xl border-2 border-sky-400/80 p-3 bg-sky-950/70 hover:bg-sky-900/80 flex items-center gap-3 disabled:opacity-50">
                   <span className="text-3xl">🔁</span>
@@ -413,7 +415,7 @@ export default function App() {
             {cfg.mode === 'online' && <p className="text-xs text-sky-300 mb-3">No modo online a partida continua rodando para o parceiro.</p>}
             <div className="mb-4 grid md:grid-cols-2 gap-4 text-left">
               <ControlsHelp mode={cfg.mode} touch={touch} />
-              <div className="rounded-xl border border-stone-700 bg-black/40 p-3"><div className="text-xs font-black tracking-widest text-amber-200 mb-1">🔊 VOLUME</div><VolumePanel compact onMute={setMuted} /></div>
+              <div className="space-y-3"><div className="rounded-xl border border-stone-700 bg-black/40 p-3"><div className="text-xs font-black tracking-widest text-amber-200 mb-1">🔊 VOLUME</div><VolumePanel compact onMute={setMuted} /></div><EcoToggle /></div>
             </div>
             <div className="flex flex-wrap gap-3 justify-center">
               <button className={green} onClick={() => game.current?.togglePause()}>CONTINUAR</button>

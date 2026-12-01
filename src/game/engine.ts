@@ -10,6 +10,7 @@ import { GameStateAPI } from './GameStateAPI';
 import { RenderMethods } from './render';
 import { Ground, ROAD, roadDist, setRoad, TREE_FALL, TREE_LIE, TREE_FADE } from './ground';
 import { World2 } from './world2';
+import { ecoActive } from './eco';
 import { Train } from './train';
 import { Tutorial } from './tutorial';
 import { Radio, loadVoices, stopVoice, pauseVoice } from './radio';
@@ -81,6 +82,7 @@ export class Game {
     this.qMax = this.touch ? 1 : 2; this.q = (this.touch || this.locals.length > 1) ? 1 : 2; this.frameEMA = 16; this.perfT = 0;
     this.paused = false; this.over = false; this.raf = 0;
     this.onRs = () => this.resize(); addEventListener('resize', this.onRs);
+    this.eco = ecoActive(); this.onEco = () => { this.eco = ecoActive(); this.resize(); }; addEventListener('eco', this.onEco);
     // Pausa automática: ao sair do app/aba, atender ligação ou bloquear a tela
     this.onVis = () => {
       if (document.hidden) { if (this.mode === 'online') Sound.setPaused(true); else if (!this.paused && !this.over) this.togglePause(); }
@@ -92,6 +94,8 @@ export class Game {
     if (cfg.resume) this.applyResume(cfg.resume);
     this.last = performance.now();
     const loop = (now) => {
+      // modo economia: no máximo ~30 quadros por segundo (pula os quadros intermediários da tela)
+      if (this.eco && now - this.last < 30) { this.raf = requestAnimationFrame(loop); return; }
       // o 1º quadro pode vir com tempo negativo: o passo de tempo nunca é menor que zero
       const raw = now - this.last, dt = Math.max(0, Math.min(0.05, raw / 1000)); this.last = now;
       const w0 = performance.now();
@@ -102,7 +106,7 @@ export class Game {
     };
     this.raf = requestAnimationFrame(loop);
   }
-  destroy() { (this.netOffs || []).forEach((f) => f()); stopVoice(); Sound.setAmbience(null); Sound.rainStop(); Sound.musicStop(true); document.removeEventListener('visibilitychange', this.onVis); removeEventListener('pagehide', this.onVis); cancelAnimationFrame(this.raf); this.input.unbind(); removeEventListener('resize', this.onRs); }
+  destroy() { (this.netOffs || []).forEach((f) => f()); stopVoice(); Sound.setAmbience(null); Sound.rainStop(); Sound.musicStop(true); document.removeEventListener('visibilitychange', this.onVis); removeEventListener('pagehide', this.onVis); cancelAnimationFrame(this.raf); this.input.unbind(); removeEventListener('resize', this.onRs); removeEventListener('eco', this.onEco); }
 
   // Qualidade adaptativa: baixa resolução/partículas se o aparelho não sustenta ~45 fps.
   // Mede o TRABALHO de cada quadro (atualizar + desenhar), não o intervalo entre quadros — assim
@@ -112,13 +116,15 @@ export class Game {
     if (ms > 250 || this.paused) return;
     this.frameEMA += (ms - this.frameEMA) * 0.05; this.workEMA = (this.workEMA ?? work) + (work - (this.workEMA ?? work)) * 0.05; this.perfT += ms / 1000;
     if (this.perfT < 3) return; this.perfT = 0;
-    if ((this.workEMA > 13 || this.frameEMA > 28) && this.q > 0) { this.q--; this.noUp = true; this.resize(); }
-    else if (!this.noUp && this.workEMA < 5 && this.frameEMA < 20 && this.q < this.qMax) { this.q++; this.resize(); }
+    if ((this.workEMA > 13 || this.frameEMA > (this.eco ? 45 : 28)) && this.q > 0) { this.q--; this.noUp = true; this.resize(); }
+    else if (!this.noUp && this.workEMA < 5 && this.frameEMA < (this.eco ? 38 : 20) && this.q < this.qMax) { this.q++; this.resize(); }
   }
   resize() {
     const dev = Math.min(2, devicePixelRatio || 1);
     this.dpr = this.touch ? Math.min(dev, QUALITY.touch[this.q]) : Math.min(dev, Math.max(1, dev * QUALITY.pc[this.q]));
     this.partCap = QUALITY.parts[this.q]; this._vig = null;
+    // economia: imagem mais leve no celular (1x) e menos fumaça/faíscas
+    if (this.eco) { this.dpr = this.touch ? Math.min(dev, 1) : Math.min(this.dpr, 1.25); this.partCap = Math.min(this.partCap, 220); }
     this.fullW = innerWidth; this.fullH = innerHeight; this.vw = this.fullW; this.vh = this.fullH; this.vx = 0; this.vy = 0;
     this.c.width = Math.round(this.fullW * this.dpr); this.c.height = Math.round(this.fullH * this.dpr); this.c.style.width = this.fullW + 'px'; this.c.style.height = this.fullH + 'px';
   }
