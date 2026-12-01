@@ -89,6 +89,7 @@ export class Game {
     document.addEventListener('visibilitychange', this.onVis); addEventListener('pagehide', this.onVis);
     this.resize(); this.reset();
     if (this.net) this.wireNet();
+    if (cfg.resume) this.applyResume(cfg.resume);
     this.last = performance.now();
     const loop = (now) => {
       // o 1º quadro pode vir com tempo negativo: o passo de tempo nunca é menor que zero
@@ -101,7 +102,7 @@ export class Game {
     };
     this.raf = requestAnimationFrame(loop);
   }
-  destroy() { stopVoice(); Sound.setAmbience(null); Sound.rainStop(); Sound.musicStop(true); document.removeEventListener('visibilitychange', this.onVis); removeEventListener('pagehide', this.onVis); cancelAnimationFrame(this.raf); this.input.unbind(); removeEventListener('resize', this.onRs); }
+  destroy() { (this.netOffs || []).forEach((f) => f()); stopVoice(); Sound.setAmbience(null); Sound.rainStop(); Sound.musicStop(true); document.removeEventListener('visibilitychange', this.onVis); removeEventListener('pagehide', this.onVis); cancelAnimationFrame(this.raf); this.input.unbind(); removeEventListener('resize', this.onRs); }
 
   // Qualidade adaptativa: baixa resolução/partículas se o aparelho não sustenta ~45 fps.
   // Mede o TRABALHO de cada quadro (atualizar + desenhar), não o intervalo entre quadros — assim
@@ -649,16 +650,34 @@ export class Game {
 
   // =================================================================== REDE
   wireNet() {
-    this.net.on('message', (m) => {
+    this.netOffs = [];
+    this.netOffs.push(this.net.on('open', () => { this.netLost = false; }));
+    this.netOffs.push(this.net.on('message', (m) => {
       if (!m || typeof m !== 'object') return;
       if (this.role === 'host' && m.type === 'in') { this.remoteCmd = m.c; if (m.c && m.c.tac && m.c.tac.length) this.remoteTac.push(...m.c.tac); }
-      if (this.role === 'client' && m.type === 's') this.applySnap(m.s, m.e || []);
-    });
-    this.net.on('close', () => {
+      if (this.role === 'client' && m.type === 's') { this.netLost = false; this.applySnap(m.s, m.e || []); }
+    }));
+    // a sala continua aberta: quem cair pode voltar pelo mesmo link e entra de novo nesta missão
+    this.netOffs.push(this.net.on('close', () => {
       if (this.over) return;
-      if (this.role === 'host') { const g = this.players[1]; g.gone = true; g.alive = false; this.setToast(this.players[0], 'PARCEIRO DESCONECTOU — missão continua solo', '#ff8a7a', 4); }
-      else { this.result = 'disconnect'; this.over = true; Sound.setEngineActive(false); GameStateAPI.emit('onPlayerDeath', { ...GameStateAPI.buildPayload({ score: this.score, time: this.t, kills: this.kills, rescued: 0, result: 'defeat', tank: this.players[1].stats.name }), mode: 'online', disconnected: true, winner: -1 }); }
-    });
+      if (this.role === 'host') { const g = this.players[1]; g.gone = true; g.alive = false; this.setToast(this.players[0], 'PARCEIRO CAIU — ele pode voltar pelo mesmo link', '#ff8a7a', 5); }
+      else this.netLost = true;
+    }));
+  }
+  // anfitrião: o parceiro voltou para a sala no meio da missão
+  guestBack() {
+    const g = this.players[1]; if (!g || !g.gone) return;
+    g.gone = false; this.respawn(g); this.setToast(this.players[0], 'PARCEIRO VOLTOU!', '#8ff07a', 3);
+  }
+  // o que não vem nos "snapshots" (árvores caídas, objetos destruídos, falas já ditas): enviado só ao reconectar
+  resumeState() {
+    return { t: Math.round(this.t), pr: this.propList.filter((p) => p.type !== 'tree' && p.hp !== undefined && p.hp <= 0).map((p) => p.id), tr: this.propList.filter((p) => p.type === 'tree' && p.state && p.state !== 'standing').map((p) => p.id), rs: [...(this.rSaid || [])] };
+  }
+  applyResume(st) {
+    if (!st) return; this.t = st.t || 0; this.rSaid = new Set(st.rs || []);
+    for (const id of st.pr || []) { const p = this.propList[id]; if (p) p.hp = 0; }
+    for (const id of st.tr || []) { const p = this.propList[id]; if (p) { p.state = 'gone'; p.r = 0; this.ground.stump(p.x, p.y, p.s); } }
+    this.props = this.props.filter((p) => p.state !== 'gone');
   }
   netTick(dt) {
     if (!this.net || !this.net.open) { this.evOut.length = 0; return; }

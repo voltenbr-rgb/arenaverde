@@ -4,7 +4,9 @@ import { loadAssets, splashUrl } from './game/assets';
 import { GameStateAPI } from './game/GameStateAPI';
 import { Sound } from './game/audio';
 import { isTouchDevice } from './game/input';
-import { roomFromUrl } from './game/net';
+import { roomFromUrl, lastRoom, forgetRoom } from './game/net';
+import HoldButton from './components/HoldButton';
+import VoiceControls from './components/VoiceControls';
 import { TANKS } from './game/tank';
 import { MISSION_LIST, getMission, loadMission, markDone, doneMissions, isUnlocked, missionLabel, allStars, saveStars } from './game/missions';
 import Garage from './components/Garage';
@@ -19,10 +21,10 @@ import CoopLobby, { type Device } from './components/CoopLobby';
 type Mode = 'solo' | 'coop' | 'versus' | 'online';
 type Screen = 'menu' | 'garage' | 'lobby' | 'game';
 const MODES: { id: Mode; icon: string; title: string; sub: string; col: string }[] = [
-  { id: 'solo', icon: '🎯', title: 'SOLO', sub: 'Campanha · 10 missões', col: '#9be85a' },
+  { id: 'solo', icon: '🎯', title: 'SOLO', sub: 'Campanha · 11 missões', col: '#9be85a' },
   { id: 'coop', icon: '🤝', title: 'COOPERATIVO', sub: '2 jogadores na mesma tela · teclado e/ou controles', col: '#ffd84a' },
   { id: 'versus', icon: '⚔️', title: 'VERSUS', sub: 'Tela dividida · J1 × J2 · primeiro a 5 abates', col: '#ff7a5a' },
-  { id: 'online', icon: '🌐', title: 'ONLINE', sub: 'Coop com um amigo pelo link · PC ou celular', col: '#6fd3ff' },
+  { id: 'online', icon: '🌐', title: 'ONLINE', sub: 'Coop com um amigo pelo link fixo · voz · PC ou celular', col: '#6fd3ff' },
 ];
 const btn = 'px-6 py-3 rounded-lg font-black tracking-widest border-2 shadow-lg shadow-black/60 disabled:opacity-50 transition text-white';
 const green = `${btn} bg-gradient-to-b from-lime-600 to-lime-800 hover:from-lime-500 hover:to-lime-700 border-lime-300/50`;
@@ -44,7 +46,13 @@ export default function App() {
   const [assets, setAssets] = useState<any>(null);
   const [error, setError] = useState(false);
   const urlRoom = useMemo(() => roomFromUrl(), []);
-  const [screen, setScreen] = useState<Screen>(urlRoom ? 'garage' : 'menu');
+  // voltando pelo link da própria sala (anfitrião recarregou) ou pelo link de uma sala em que já estava
+  const boot = useMemo(() => { const own = !!urlRoom && LS.get('room_mine') === urlRoom, r = lastRoom(); return { own, back: !!urlRoom && !own && !!r && r.code === urlRoom && r.role === 'guest' }; }, [urlRoom]);
+  const [savedRoom, setSavedRoom] = useState(() => lastRoom());
+  const [autoHost, setAutoHost] = useState(boot.own);
+  const roomRef = useRef<any>(null); const cfgRef = useRef<any>(null);
+  const [partner, setPartner] = useState(false); const [pickM, setPickM] = useState(false);
+  const [screen, setScreen] = useState<Screen>(boot.own || boot.back ? 'lobby' : urlRoom ? 'garage' : 'menu');
   const [mode, setMode] = useState<Mode>(urlRoom ? 'online' : 'solo');
   const [kinds, setKinds] = useState<string[]>(() => { try { const k = JSON.parse(LS.get('tanks') || '[]'); if (k.length === 2) return k; } catch { /* */ } return [LS.get('tank') || 'merkava', 'abrams']; });
   const [active, setActive] = useState(0);
@@ -61,7 +69,7 @@ export default function App() {
   const [paused, setPaused] = useState(false);
   const [end, setEnd] = useState<any>(null);
   const [muted, setMuted] = useState(() => LS.get('muted') === '1');
-  const [invite, setInvite] = useState<string | null>(urlRoom);
+  const [invite, setInvite] = useState<string | null>(boot.own ? null : urlRoom);
   const [view, setView] = useState<'landing' | 'game'>(() => (urlRoom || location.hash === '#jogar' ? 'game' : 'landing'));
   const touch = useMemo(() => isTouchDevice(), []);
   const [portrait, setPortrait] = useState(() => innerHeight > innerWidth);
@@ -102,6 +110,9 @@ export default function App() {
     if (!(screen === 'game' && touch && portrait)) return;
     const g = game.current; if (g && !g.paused && !g.over && g.mode !== 'online') g.togglePause();
   }, [screen, touch, portrait, gameKey]);
+  const kindsRef = useRef(kinds); kindsRef.current = kinds; cfgRef.current = cfg;
+  // sair da página com a sala aberta pede confirmação (o parceiro ficaria sozinho)
+  useEffect(() => { const f = (e: BeforeUnloadEvent) => { if (roomRef.current && screen === 'game') { e.preventDefault(); e.returnValue = ''; } }; addEventListener('beforeunload', f); return () => removeEventListener('beforeunload', f); }, [screen]);
   const setKind = (i: number, id: string) => setKinds((k) => { const n = [...k]; n[i] = id; LS.set('tanks', JSON.stringify(n)); LS.set('tank', n[0]); return n; });
   const pickMode = (m: Mode) => { setMode(m); setActive(0); setScreen('garage'); };
   // Cada missão é baixada só quando vai ser jogada (public/missions/<id>.json); depois fica no aparelho
@@ -114,9 +125,39 @@ export default function App() {
   };
   const startOnline = async (s: OnlineStart) => {
     Sound.init(); if (touch && CAN_FS && !isFullscreen()) enterFullscreen();
-    let md; try { md = await fetchMission(s.mission || 'resgate'); } catch { s.net?.close?.(); alert('Não foi possível baixar a missão.'); return; }
-    setEnd(null); setPaused(false); setInvite(null); setCfg({ mode: 'online', role: s.role, net: s.net, seed: s.seed, kinds: s.kinds, mission: s.mission, missionData: md }); setGameKey((k) => k + 1); setScreen('game');
+    wireRoom(s);
+    let md; try { md = await fetchMission(s.mission || 'resgate'); } catch { alert('Não foi possível baixar a missão. Verifique a internet.'); return; }
+    if (s.role === 'host' && s.mission) setMission(s.mission);
+    setEnd(null); setPaused(false); setPickM(false); setInvite(null); setCfg({ mode: 'online', role: s.role, net: s.net, seed: s.seed, kinds: s.kinds, mission: s.mission, missionData: md, resume: s.resume }); setGameKey((k) => k + 1); setScreen('game');
   };
+  // A sala continua viva entre as partidas: o anfitrião escolhe a próxima missão e o parceiro vai junto.
+  // Se o parceiro cair e voltar (mesmo link), entra de novo na missão em andamento.
+  const wireRoom = (s: OnlineStart) => {
+    const net: any = s.net; if (roomRef.current?.net === net) { if (s.partnerKind) roomRef.current.partnerKind = s.partnerKind; return; }
+    const R = roomRef.current = { net, role: s.role, partnerKind: s.partnerKind || s.kinds?.[1] || 'abrams' };
+    setPartner(true); setSavedRoom(lastRoom());
+    net.on('open', () => { setPartner(true); if (R.role === 'client') net.send({ type: 'hello', kind: kindsRef.current[0] }); });
+    net.on('close', () => setPartner(false));
+    net.on('message', (m: any) => {
+      if (!m) return;
+      if (R.role === 'host' && m.type === 'hello') {
+        if ((TANKS as any)[m.kind]) R.partnerKind = m.kind;
+        const g = game.current, c = cfgRef.current;
+        if (g && !g.over && c?.mode === 'online') { net.send({ type: 'start', seed: c.seed, kinds: c.kinds, mission: c.mission, resume: g.resumeState() }); g.guestBack(); }
+        else net.send({ type: 'wait' });
+      }
+      if (R.role === 'client' && m.type === 'wait' && game.current && !game.current.over) { game.current.over = true; setEnd({ mode: 'online', waitOnly: true }); }
+      if (R.role === 'client' && m.type === 'start') startOnline({ role: 'client', net, seed: m.seed, kinds: m.kinds, mission: m.mission, resume: m.resume });
+    });
+  };
+  const hostStart = (id: string) => {
+    const R = roomRef.current; if (!R || R.role !== 'host') return;
+    const seed = (Math.random() * 1e9) | 0, ks = [kindsRef.current[0], R.partnerKind || 'abrams'];
+    R.net.send({ type: 'start', seed, kinds: ks, mission: id });
+    startOnline({ role: 'host', net: R.net, seed, kinds: ks, mission: id });
+  };
+  const leaveRoom = () => { roomRef.current = null; forgetRoom(); setSavedRoom(null); setAutoHost(false); toMenu(); };
+  const backToRoom = () => { const r = lastRoom(); if (!r) return; setMode('online'); if (r.role === 'host') { setInvite(null); setAutoHost(true); } else { setAutoHost(false); setInvite(r.code); } setScreen('lobby'); };
   const clearUrl = () => { try { const u = new URL(location.href); if (u.searchParams.has('sala')) { u.searchParams.delete('sala'); history.replaceState(null, '', u.toString()); } } catch { /* */ } };
   const toMenu = () => { cfg?.net?.close(); setCfg(null); setEnd(null); setPaused(false); Sound.setPaused(false); Sound.setEngineActive(false); setInvite(null); clearUrl(); setScreen('menu'); };
   const toGarage = () => { cfg?.net?.close(); setCfg(null); setEnd(null); setPaused(false); Sound.setEngineActive(false); setScreen('garage'); };
@@ -136,7 +177,9 @@ export default function App() {
   // fim de missão: próxima missão (vitória) ou tentar de novo (derrota)
   const curM = end && !end.versus && cfg?.mission ? getMission(cfg.mission) : null;
   const nextM = curM ? MISSION_LIST.find((m) => m.n === curM.n + 1) : null;
-  const primary = !end || end.mode === 'versus' || end.disconnected || end.mode === 'online' ? null
+  const hostOnline = !!end && end.mode === 'online' && cfg?.role === 'host';
+  const primary = hostOnline ? (end.result === 'victory' && nextM ? { label: `PRÓXIMA MISSÃO ▶ ${nextM.name.replace('OPERAÇÃO ', '')}`, go: () => hostStart(nextM.id) } : { label: end.result === 'victory' ? 'JOGAR DE NOVO ▶' : 'TENTAR DE NOVO ▶', go: () => hostStart(cfg.mission) })
+    : !end || end.mode === 'versus' || end.disconnected || end.mode === 'online' ? null
     : end.result === 'victory' ? (nextM ? { label: `PRÓXIMA MISSÃO ▶ ${nextM.name.replace('OPERAÇÃO ', '')}`, go: () => startLocal(nextM.id) } : null)
     : { label: 'TENTAR DE NOVO ▶', go: restart };
   const primaryRef = useRef<any>(null); primaryRef.current = primary;
@@ -188,6 +231,12 @@ export default function App() {
                   </button>
                 ))}
               </div>
+              {savedRoom && (
+                <button disabled={!assets} onClick={backToRoom} className="mt-3 w-full max-w-3xl text-left rounded-xl border-2 border-sky-400/80 p-3 bg-sky-950/70 hover:bg-sky-900/80 flex items-center gap-3 disabled:opacity-50">
+                  <span className="text-3xl">🔁</span>
+                  <span><span className="block font-black text-sky-200 tracking-wide">VOLTAR PARA A SALA {savedRoom.code}</span><span className="block text-xs text-stone-400">{savedRoom.role === 'host' ? 'Sua sala online — o mesmo link de sempre' : 'Entrar de novo na sala do seu parceiro'}</span></span>
+                </button>
+              )}
               <div className="mt-5 text-xs text-stone-400 flex flex-wrap gap-x-4 gap-y-1">
                 <span>{touch ? '📱 Controles de toque ativados' : '⌨️ Teclado e mouse'}</span>
                 <span>🎮 Controles de videogame funcionam automaticamente</span>
@@ -260,7 +309,7 @@ export default function App() {
           <div className="min-h-full flex items-center p-4 md:p-10">
             <div className="w-full max-w-xl mx-auto text-stone-200 bg-black/50 rounded-2xl border border-sky-800/60 p-5">
               <div className="mb-3 text-xs text-stone-400">Seu tanque: <b className="text-amber-200">{(TANKS as any)[kinds[0]]?.name}</b></div>
-              <OnlineLobby kind={kinds[0]} mission={mission} initialCode={invite} onStart={startOnline} onBack={() => { setInvite(null); clearUrl(); setScreen('garage'); }} />
+              <OnlineLobby kind={kinds[0]} mission={mission} initialCode={invite} autoHost={autoHost} onStart={startOnline} onBack={() => { setInvite(null); setAutoHost(false); clearUrl(); setScreen('garage'); }} />
             </div>
           </div>
         </div>
@@ -269,6 +318,7 @@ export default function App() {
       {/* ------------------------------------------------ EM JOGO */}
       {inGame && !end && (
         <div className="absolute top-2 right-2 flex gap-2 z-20">
+          {cfg.mode === 'online' && <VoiceControls compact net={cfg.net} />}
           {CAN_FS && <button onClick={toggleFs} title="Tela cheia" className="w-12 h-12 rounded-lg bg-gradient-to-b from-stone-700 to-stone-900 border-2 border-stone-400/60 text-white text-xl font-black shadow-lg">{fs ? '🗗' : '⛶'}</button>}
           <button onClick={() => setVolOpen((o) => !o)} title="Volume" className="w-12 h-12 rounded-lg bg-gradient-to-b from-stone-700 to-stone-900 border-2 border-stone-400/60 text-white text-xl shadow-lg">{muted ? '🔇' : '🔊'}</button>
           <button onClick={() => game.current?.togglePause()} title="Pausa [P]" className="w-12 h-12 rounded-lg bg-gradient-to-b from-stone-700 to-stone-900 border-2 border-stone-400/60 text-white text-lg font-black shadow-lg">{paused ? '▶' : 'II'}</button>
@@ -280,7 +330,7 @@ export default function App() {
           <VolumePanel compact onMute={setMuted} />
         </div>
       )}
-      {inGame && tutorial && !end && !paused && (
+      {inGame && tutorial && !end && !paused && cfg.mode !== 'online' && (
         <button onClick={skipTutorial} className="absolute left-3 z-20 px-3 py-2 rounded-lg bg-black/70 border-2 border-amber-300/70 text-amber-200 text-xs font-black tracking-wider shadow-lg" style={{ top: touch ? 146 : 204 }}>PULAR TREINAMENTO ⏭</button>
       )}
       {inGame && touch && !end && !paused && <TouchControls layout={split ? 'split' : 'full'} extraBtn={CAN_FS} getGame={() => game.current} />}
@@ -310,10 +360,11 @@ export default function App() {
             <div className="flex flex-wrap gap-3 justify-center">
               <button className={green} onClick={() => game.current?.togglePause()}>CONTINUAR</button>
               {CAN_FS && <button className={gray} onClick={toggleFs}>{fs ? '🗗 SAIR DA TELA CHEIA' : '⛶ TELA CHEIA'}</button>}
-              {tutorial && <button className={gray} onClick={skipTutorial}>PULAR TREINAMENTO</button>}
+              {tutorial && cfg.mode !== 'online' && <button className={gray} onClick={skipTutorial}>PULAR TREINAMENTO</button>}
               {cfg.mode !== 'online' && <button className={gray} onClick={restart}>REINICIAR</button>}
-              <button className={gray} onClick={toMenu}>MENU</button>
+              {cfg.mode !== 'online' && <button className={gray} onClick={toMenu}>MENU</button>}
             </div>
+            {cfg.mode === 'online' && <div className="mt-4 grid md:grid-cols-[1fr_auto] gap-3 items-center"><VoiceControls net={cfg.net} /><HoldButton label="SEGURE PARA SAIR DA SALA" onDone={leaveRoom} /></div>}
           </div>
         </div>
       )}
@@ -335,7 +386,7 @@ export default function App() {
           ) : (
             <div className={`text-center ${short ? 'px-5 py-3' : 'p-8'} bg-black/90 border-2 rounded-xl min-w-[300px] ${end.result === 'victory' ? 'border-lime-500' : 'border-red-600'}`}>
               <div className="text-xs tracking-[0.4em] text-stone-400 font-black">{MODES.find((m) => m.id === end.mode)?.icon} {MODES.find((m) => m.id === end.mode)?.title}</div>
-              <h2 className={`${short ? 'text-2xl my-1' : 'text-4xl my-3'} font-black ${end.result === 'victory' ? 'text-lime-400' : 'text-red-500'}`}>{end.tutorial ? (end.result === 'victory' ? 'TREINAMENTO CONCLUÍDO' : 'TREINAMENTO') : end.result === 'victory' ? 'MISSÃO CUMPRIDA' : 'MISSÃO FALHOU'}</h2>
+              <h2 className={`${short ? 'text-2xl my-1' : 'text-4xl my-3'} font-black ${end.result === 'victory' ? 'text-lime-400' : 'text-red-500'}`}>{end.waitOnly ? 'SALA ONLINE' : end.tutorial ? (end.result === 'victory' ? 'TREINAMENTO CONCLUÍDO' : 'TREINAMENTO') : end.result === 'victory' ? 'MISSÃO CUMPRIDA' : 'MISSÃO FALHOU'}</h2>
               {end.starCrit && (
                 <div className={short ? 'mb-2 flex items-center justify-center gap-4' : 'mb-4'}>
                   <div className={`${short ? 'text-3xl' : 'text-5xl'} tracking-widest leading-none`}>{[1, 2, 3].map((k) => <span key={k} className={end.stars >= k ? 'text-amber-300 drop-shadow-[0_0_8px_rgba(255,200,60,.7)]' : 'text-stone-700'}>★</span>)}</div>
@@ -343,7 +394,7 @@ export default function App() {
                 </div>
               )}
               {end.tutorial && end.result === 'victory' && <p className={`text-stone-300 max-w-xs mx-auto ${short ? 'mb-2 text-sm' : 'mb-4'}`}>Você já sabe o básico. Agora é para valer!</p>}
-              <div className={`text-stone-200 text-left grid gap-x-6 ${short ? 'text-sm grid-cols-2 gap-y-0.5 mb-3' : 'grid-cols-1 gap-y-1 mb-6'}`}>
+              <div className={`text-stone-200 text-left grid gap-x-6 ${end.waitOnly ? 'hidden' : ''} ${short ? 'text-sm grid-cols-2 gap-y-0.5 mb-3' : 'grid-cols-1 gap-y-1 mb-6'}`}>
                 <div>Tanque: <b className="text-amber-200">{end.tank}</b></div>
                 <div>Pontuação: <b className="text-amber-300">{end.score}</b></div>
                 <div>Tempo: {Math.floor(end.timeSeconds / 60)}m {end.timeSeconds % 60}s</div>
@@ -354,11 +405,29 @@ export default function App() {
                 {/* botão principal (ENTER / ✕): próxima missão na vitória, tentar de novo na derrota */}
                 {primary && <button className={`${green} w-full sm:w-auto text-lg`} onClick={primary.go} autoFocus>{primary.label} <span className="text-xs opacity-70 ml-1">[ENTER]</span></button>}
                 {end.result === 'victory' && !nextM && !end.tutorial && <div className="w-full text-amber-200 font-black">🏆 CAMPANHA CONCLUÍDA!</div>}
+                {end.mode === 'online' && cfg.role !== 'host' && <div className="w-full text-sky-200 font-black animate-pulse">Aguardando o anfitrião escolher a próxima missão…</div>}
               </div>
+              {end.mode === 'online' && (
+                <div className="mt-3 space-y-3">
+                  <div className={`text-xs ${partner ? 'text-lime-300' : 'text-amber-300'}`}>{partner ? '● Parceiro na sala' : '○ Parceiro fora da sala — ele volta pelo mesmo link'}</div>
+                  {hostOnline && <button className={`${gray} text-sm px-4 py-2`} onClick={() => setPickM((v) => !v)}>🗺️ ESCOLHER OUTRA MISSÃO</button>}
+                  {hostOnline && pickM && (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-left max-w-xl">
+                      {MISSION_LIST.filter((m: any) => m.n > 0).map((m: any) => (
+                        <button key={m.id} onClick={() => hostStart(m.id)} className="rounded-lg border-2 border-stone-600 bg-black/60 hover:border-amber-300 px-2 py-1.5">
+                          <div className="text-[10px] font-black tracking-widest text-stone-400">{missionLabel(m)}</div>
+                          <div className="font-black text-amber-100 text-xs leading-tight">{m.icon} {m.name.replace('OPERAÇÃO ', '')}</div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <VoiceControls net={cfg.net} />
+                </div>
+              )}
               <div className="flex flex-wrap gap-2 justify-center mt-3">
                 {end.mode !== 'online' && end.result === 'victory' && <button className={`${gray} text-sm px-4 py-2`} onClick={restart}>{end.tutorial ? 'REPETIR TREINO' : 'JOGAR NOVAMENTE'}</button>}
-                <button className={`${gray} text-sm px-4 py-2`} onClick={toGarage}>TROCAR TANQUE</button>
-                <button className={`${gray} text-sm px-4 py-2`} onClick={toMenu}>MENU</button>
+                {end.mode !== 'online' && <button className={`${gray} text-sm px-4 py-2`} onClick={toGarage}>TROCAR TANQUE</button>}
+                {end.mode !== 'online' ? <button className={`${gray} text-sm px-4 py-2`} onClick={toMenu}>MENU</button> : <HoldButton label="SEGURE PARA SAIR DA SALA" onDone={leaveRoom} />}
               </div>
             </div>
           )}

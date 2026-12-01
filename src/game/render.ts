@@ -174,6 +174,11 @@ export const RenderMethods = {
     if (this.shared && this.players[1]) this.drawCoopPanel(g, this.players[1]);
     if (this.tut) this.drawTutorial(g);
     this.drawRadio(g);
+    if (this.netLost) { // convidado: conexão caiu, o jogo tenta voltar sozinho
+      const vw = this.vw, vh = this.vh; g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, vh / 2 - 46, vw, 92);
+      txt(g, 'CONEXÃO CAIU — RECONECTANDO À SALA…', vw / 2, vh / 2 - 4, 22, '#ffd84a', 'center', '900');
+      txt(g, 'Não feche o jogo: você volta para a mesma missão.', vw / 2, vh / 2 + 24, 13, '#e6e3c8', 'center');
+    }
   },
   // Etiquetas J1/J2 sobre os tanques (cooperativo/versus/online)
   drawTags(g) {
