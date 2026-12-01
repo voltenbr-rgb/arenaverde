@@ -4,7 +4,9 @@ import { loadAssets, splashUrl } from './game/assets';
 import { GameStateAPI } from './game/GameStateAPI';
 import { Sound } from './game/audio';
 import { isTouchDevice } from './game/input';
-import { roomFromUrl, lastRoom, forgetRoom } from './game/net';
+import { roomFromUrl, lastRoom, forgetRoom, myRoomCode } from './game/net';
+import Social from './components/Social';
+import { api, loadProfile, type Profile, type Pub, type SocialState } from './game/social';
 import HoldButton from './components/HoldButton';
 import VoiceControls from './components/VoiceControls';
 import { TANKS } from './game/tank';
@@ -19,7 +21,7 @@ import VolumePanel from './components/VolumePanel';
 import CoopLobby, { type Device } from './components/CoopLobby';
 
 type Mode = 'solo' | 'coop' | 'versus' | 'online';
-type Screen = 'menu' | 'garage' | 'lobby' | 'game';
+type Screen = 'menu' | 'social' | 'garage' | 'lobby' | 'game';
 const MODES: { id: Mode; icon: string; title: string; sub: string; col: string }[] = [
   { id: 'solo', icon: '🎯', title: 'SOLO', sub: 'Campanha · 11 missões', col: '#9be85a' },
   { id: 'coop', icon: '🤝', title: 'COOPERATIVO', sub: '2 jogadores na mesma tela · teclado e/ou controles', col: '#ffd84a' },
@@ -111,10 +113,50 @@ export default function App() {
     const g = game.current; if (g && !g.paused && !g.over && g.mode !== 'online') g.togglePause();
   }, [screen, touch, portrait, gameKey]);
   const kindsRef = useRef(kinds); kindsRef.current = kinds; cfgRef.current = cfg;
+  const screenRef = useRef(screen); screenRef.current = screen; const partnerRef = useRef(partner); partnerRef.current = partner;
   // sair da página com a sala aberta pede confirmação (o parceiro ficaria sozinho)
   useEffect(() => { const f = (e: BeforeUnloadEvent) => { if (roomRef.current && screen === 'game') { e.preventDefault(); e.returnValue = ''; } }; addEventListener('beforeunload', f); return () => removeEventListener('beforeunload', f); }, [screen]);
   const setKind = (i: number, id: string) => setKinds((k) => { const n = [...k]; n[i] = id; LS.set('tanks', JSON.stringify(n)); LS.set('tank', n[0]); return n; });
-  const pickMode = (m: Mode) => { setMode(m); setActive(0); setScreen('garage'); };
+  const pickMode = (m: Mode) => { setMode(m); setActive(0); setScreen(m === 'online' ? 'social' : 'garage'); };
+  // ---------------- jogadores online: perfil, lista, amigos e convites
+  const [profile, setProfile] = useState<Profile | null>(() => loadProfile());
+  const [social, setSocial] = useState<SocialState | null>(null); const [socialErr, setSocialErr] = useState('');
+  const [lobbyNote, setLobbyNote] = useState(''); const [toast, setToast] = useState(''); const [lobbyKey, setLobbyKey] = useState(0);
+  const seenInv = useRef<Set<number>>(new Set()); const seenRep = useRef<Set<number>>(new Set());
+  const pollRef = useRef<() => void>(() => {});
+  const poll = async () => {
+    const p = loadProfile(); if (!p) return;
+    const busy = !!roomRef.current && screenRef.current === 'game' && partnerRef.current;
+    try {
+      const d: SocialState = await api('/state', { token: p.token, status: busy ? 'jogando' : 'livre', tank: kindsRef.current[0] });
+      setSocial(d); setSocialErr('');
+      for (const r of d.replies) if (!seenRep.current.has(r.id)) { seenRep.current.add(r.id); if (r.state === 'rejected') { setToast(`${r.nick} recusou o convite.`); setTimeout(() => setToast(''), 5000); } }
+    } catch (e: any) { if (e.status === 401) { setProfile(null); setSocial(null); } else setSocialErr(e.message); }
+  };
+  pollRef.current = poll;
+  useEffect(() => {
+    if (!profile || view !== 'game') return;
+    pollRef.current();
+    // mais rápido na lista de jogadores e na sala; mais devagar no resto (economiza)
+    const ms = screen === 'social' || screen === 'lobby' ? 6000 : 15000;
+    const id = setInterval(() => { if (!document.hidden) pollRef.current(); }, ms);
+    return () => clearInterval(id);
+  }, [profile, view, screen]);
+  const inviteFriend = async (f: Pub) => {
+    if (!profile) return;
+    try { await api('/invite', { token: profile.token, to: f.id, room: myRoomCode(), mission }); }
+    catch (e: any) { setSocialErr(e.message); return; }
+    setMode('online'); setInvite(null); setAutoHost(true); setLobbyNote(`Convite enviado para ${f.nick}. Assim que ele aceitar, a missão começa.`); setLobbyKey((k) => k + 1); setScreen('lobby');
+  };
+  const pendingInv = social?.invites.find((i) => !seenInv.current.has(i.id)) || null;
+  const answerInvite = async (accept: boolean) => {
+    const i = pendingInv; if (!i || !profile) return; seenInv.current.add(i.id); setSocial((s) => (s ? { ...s } : s));
+    try {
+      const r = await api('/invite/answer', { token: profile.token, id: i.id, accept });
+      if (!accept) return;
+      Sound.init(); setView('game'); setMode('online'); setAutoHost(false); setInvite(r.room); setLobbyNote(`Entrando na partida de ${i.from.nick}…`); setLobbyKey((k) => k + 1); setScreen('lobby');
+    } catch (e: any) { setToast(e.message); setTimeout(() => setToast(''), 5000); }
+  };
   // Cada missão é baixada só quando vai ser jogada (public/missions/<id>.json); depois fica no aparelho
   const fetchMission = async (id: string) => { setLoadingM(true); try { return await loadMission(id); } finally { setLoadingM(false); } };
   const startLocal = async (id?: string, devices?: Device[]) => {
@@ -292,12 +334,25 @@ export default function App() {
                 {!((mode === 'coop' || mode === 'versus') && !touch) && <ControlsHelp mode={mode} touch={touch} />}
                 <div className={`flex flex-wrap gap-3 ${(mode === 'coop' || mode === 'versus') && !touch ? 'hidden' : ''}`}>
                   {mode === 'online'
-                    ? <button className={green} disabled={!assets} onClick={() => setScreen('lobby')}>{invite ? 'ENTRAR NA SALA ▶' : 'CONTINUAR ▶'}</button>
+                    ? (invite ? <button className={green} disabled={!assets} onClick={() => { setLobbyNote(''); setScreen('lobby'); }}>ENTRAR NA SALA ▶</button>
+                      : <><button className={green} disabled={!assets} onClick={() => setScreen('social')}>👥 JOGADORES E AMIGOS ▶</button><button className={gray} disabled={!assets} onClick={() => { setLobbyNote(''); setScreen('lobby'); }}>🔗 SALA POR LINK</button></>)
                     : <button className={green} disabled={!assets || loadingM} onClick={() => startLocal()}>{!assets ? 'CARREGANDO…' : loadingM ? 'BAIXANDO MISSÃO…' : 'INICIAR ▶'}</button>}
                 </div>
                 {touch && two && portrait && <p className="text-xs text-amber-300">↻ Gire o aparelho na horizontal para jogarem lado a lado.</p>}
               </div>
               <Garage kinds={kinds} setKind={setKind} players={two ? 2 : 1} active={two ? active : 0} setActive={setActive} camos={camos} setCamo={setCamo} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------ JOGADORES ONLINE */}
+      {screen === 'social' && (
+        <div className="absolute inset-0 overflow-y-auto touch-auto" style={bg}>
+          <div className="min-h-full flex items-center p-3 md:p-8">
+            <div className="w-full max-w-5xl mx-auto text-stone-200">
+              <Social profile={profile} data={social} error={socialErr} refresh={() => pollRef.current()} onProfile={(p) => { setProfile(p); setSocial(null); }}
+                onInvite={inviteFriend} onGarage={() => setScreen('garage')} onCode={() => { setLobbyNote(''); setInvite(null); setAutoHost(false); setLobbyKey((k) => k + 1); setScreen('lobby'); }} onBack={toMenu} />
             </div>
           </div>
         </div>
@@ -309,7 +364,8 @@ export default function App() {
           <div className="min-h-full flex items-center p-4 md:p-10">
             <div className="w-full max-w-xl mx-auto text-stone-200 bg-black/50 rounded-2xl border border-sky-800/60 p-5">
               <div className="mb-3 text-xs text-stone-400">Seu tanque: <b className="text-amber-200">{(TANKS as any)[kinds[0]]?.name}</b></div>
-              <OnlineLobby kind={kinds[0]} mission={mission} initialCode={invite} autoHost={autoHost} onStart={startOnline} onBack={() => { setInvite(null); setAutoHost(false); clearUrl(); setScreen('garage'); }} />
+              {lobbyNote && <div className="mb-3 text-sm font-black text-sky-200 bg-sky-950/60 border border-sky-700 rounded-lg p-2">{lobbyNote}</div>}
+              <OnlineLobby key={lobbyKey} kind={kinds[0]} mission={mission} initialCode={invite} autoHost={autoHost} onStart={startOnline} onBack={() => { setInvite(null); setAutoHost(false); setLobbyNote(''); clearUrl(); setScreen(profile ? 'social' : 'garage'); }} />
             </div>
           </div>
         </div>
@@ -435,6 +491,18 @@ export default function App() {
           )}
         </div></div>
       )}
+      {/* convite de um amigo: aparece em qualquer tela (menos no meio de uma partida online) */}
+      {pendingInv && !(screen === 'game' && cfg?.mode === 'online') && (
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[60] w-[min(92vw,420px)] rounded-xl border-2 border-sky-400 bg-black/95 p-3 shadow-2xl touch-auto text-center">
+          <div className="text-sm text-stone-300">🎮 <b className="text-amber-200">{pendingInv.from.nick}</b> te chamou para jogar</div>
+          {pendingInv.mission && <div className="text-xs text-sky-300 mt-0.5">{getMission(pendingInv.mission).icon} {getMission(pendingInv.mission).name}</div>}
+          <div className="flex gap-2 justify-center mt-2">
+            <button className={`${green} py-2 text-sm`} onClick={() => answerInvite(true)}>ACEITAR ▶</button>
+            <button className={`${gray} py-2 text-sm`} onClick={() => answerInvite(false)}>RECUSAR</button>
+          </div>
+        </div>
+      )}
+      {toast && <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-lg bg-black/90 border border-amber-600 text-amber-200 text-sm font-black">{toast}</div>}
       {intro && <IntroVideo onClose={() => setIntro(false)} />}
     </div>
   );
