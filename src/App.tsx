@@ -334,7 +334,7 @@ export default function App() {
         <button onClick={skipTutorial} className="absolute left-3 z-20 px-3 py-2 rounded-lg bg-black/70 border-2 border-amber-300/70 text-amber-200 text-xs font-black tracking-wider shadow-lg" style={{ top: touch ? 146 : 204 }}>PULAR TREINAMENTO ⏭</button>
       )}
       {/* celular: voz fica à esquerda, abaixo do painel (o canto direito é dos botões do jogo) */}
-      {inGame && touch && !end && !paused && cfg.mode === 'online' && <div className="absolute left-2 z-20 flex gap-2" style={{ top: 134 }}><VoiceControls compact net={cfg.net} /></div>}
+      {inGame && touch && !end && !paused && cfg.mode === 'online' && <div className="absolute left-2 z-20 flex gap-2" style={{ top: 134 }}><VoiceControls compact side="left" net={cfg.net} /></div>}
       {inGame && touch && !end && !paused && <TouchControls layout={split ? 'split' : 'full'} extraBtn={CAN_FS} getGame={() => game.current} />}
       {inGame && touch && portrait && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#070a05] text-center p-6 touch-auto" style={{ backgroundImage: 'radial-gradient(circle at 50% 40%, rgba(120,160,60,.18), transparent 60%)' }}>

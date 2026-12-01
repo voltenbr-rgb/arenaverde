@@ -133,16 +133,21 @@ export class Net {
   async setMic(on, quiet = false) {
     if (!on) {
       this.micOn = false; try { this.outCall?.close(); } catch { /* */ } this.outCall = null;
-      this.mic?.getTracks().forEach((t) => t.stop()); this.mic = null;
+      this.mic?.getTracks().forEach((t) => t.stop()); this.mic = null; this.micAn = null;
       if (!quiet) { ls.set(LSK.mic, '0'); this.send({ type: 'vc', on: false }); this.emit('voice'); }
       return true;
     }
     try {
       this.voiceErr = '';
-      this.mic ||= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 16000 } });
+      if (!navigator.mediaDevices?.getUserMedia) throw { name: 'NoApi' };
+      if (!this.mic) {
+        try { this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); }
+        catch (e) { if (e?.name === 'NotAllowedError' || e?.name === 'NotFoundError') throw e; this.mic = await navigator.mediaDevices.getUserMedia({ audio: true }); } // aparelho que não aceita as opções: tenta o padrão
+        this.micAn = this._meter(this.mic);
+      }
       this.micOn = true; ls.set(LSK.mic, '1'); this._call(); this.emit('voice'); return true;
     } catch (e) {
-      this.micOn = false; this.voiceErr = e?.name === 'NotAllowedError' ? 'Microfone bloqueado. Toque no cadeado ao lado do endereço do site, permita o microfone e tente de novo.' : e?.name === 'NotFoundError' ? 'Nenhum microfone encontrado neste aparelho.' : 'Não foi possível usar o microfone.'; this.emit('voice'); setTimeout(() => { this.voiceErr = ''; this.emit('voice'); }, 9000); return false;
+      this.micOn = false; this.voiceErr = e?.name === 'NotAllowedError' ? 'Microfone bloqueado. Toque no cadeado ao lado do endereço do site, permita o microfone e tente de novo.' : e?.name === 'NotFoundError' ? 'Nenhum microfone encontrado neste aparelho.' : e?.name === 'NoApi' ? 'Este navegador não permite microfone aqui (abra pelo endereço https do jogo).' : 'Não foi possível usar o microfone.'; this.emit('voice'); setTimeout(() => { this.voiceErr = ''; this.emit('voice'); }, 9000); return false;
     }
   }
   _call() {
@@ -157,11 +162,24 @@ export class Net {
     call.answer(this.mic || silentStream());
     call.on('stream', (st) => {
       if (!this.audio) { this.audio = new Audio(); this.audio.autoplay = true; (this.audio as any).playsInline = true; }
-      this.audio.srcObject = st; this.audio.muted = !this.hear; this.audio.play().catch(() => {});
-      this.partnerMic = true; this.emit('voice');
+      this.audio.srcObject = st; this.audio.muted = !this.hear; this._play();
+      this.partnerAn = this._meter(st); this.partnerMic = true; this.emit('voice');
     });
   }
-  setHear(on) { this.hear = on; ls.set(LSK.hear, on ? '1' : '0'); if (this.audio) { this.audio.muted = !on; if (on) this.audio.play().catch(() => {}); } this.emit('voice'); }
+  // o navegador pode bloquear som que começa sozinho: aí pede um toque no 🎧
+  _play() { if (!this.audio) return; this.audio.play().then(() => { if (this.needTap) { this.needTap = false; this.voiceErr = ''; this.emit('voice'); } }).catch(() => { this.needTap = true; this.voiceErr = 'Toque no 🎧 para ouvir o parceiro.'; this.emit('voice'); }); }
+  setHear(on) {
+    if (this.needTap && !on) on = true; // primeiro toque depois do bloqueio: libera o som
+    this.hear = on; ls.set(LSK.hear, on ? '1' : '0'); if (this.audio) { this.audio.muted = !on; if (on) this._play(); } try { this._ac?.resume(); } catch { /* */ } this.emit('voice');
+  }
+  // medidor de volume (barrinha no botão): mostra que o microfone está captando e quando o parceiro fala
+  _meter(stream) {
+    try { const ac = (this._ac ||= new AudioContext()); ac.resume?.(); const an = ac.createAnalyser(); an.fftSize = 256; ac.createMediaStreamSource(stream).connect(an); return an; } catch { return null; }
+  }
+  level(which) {
+    const an = which === 'mic' ? (this.micOn && this.micAn) : (this.hear && this.partnerAn); if (!an) return 0;
+    const d = (this._lvl ||= new Uint8Array(256)); an.getByteTimeDomainData(d); let m = 0; for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i] - 128); if (v > m) m = v; } return Math.min(1, m / 64);
+  }
   wantsMic() { return ls.get(LSK.mic) === '1'; }
 }
 
