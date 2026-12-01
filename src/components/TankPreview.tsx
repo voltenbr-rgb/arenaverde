@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react';
 import { TankRenderer } from '../game/tank';
 
 // Prévia do tanque (usa o mesmo renderizador do jogo). `still` desenha uma única vez (miniaturas).
-export default function TankPreview({ kind, active = false, still = false, w = 260, h = 170, scale = 1, delay = 0 }:
-  { kind: string; active?: boolean; still?: boolean; w?: number; h?: number; scale?: number; delay?: number }) {
+export default function TankPreview({ kind, camo = 'original', active = false, still = false, w = 260, h = 170, scale = 1, delay = 0 }:
+  { kind: string; camo?: string; active?: boolean; still?: boolean; w?: number; h?: number; scale?: number; delay?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current; if (!c) return;
@@ -12,7 +12,7 @@ export default function TankPreview({ kind, active = false, still = false, w = 2
     const g = c.getContext('2d')!; let tr: any = null;
     let raf = 0, timer = 0; const t0 = performance.now();
     const draw = (now: number) => {
-      if (!tr) tr = new (TankRenderer as any)(kind, 2, still ? 2 : 16);
+      if (!tr) tr = new (TankRenderer as any)(kind, 2, still ? 2 : 16, camo);
       const time = (now - t0) / 1000;
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
       const gr = g.createRadialGradient(w / 2, h * 0.68, 6, w / 2, h * 0.68, w * 0.5);
@@ -32,6 +32,6 @@ export default function TankPreview({ kind, active = false, still = false, w = 2
     io?.observe(c);
     timer = window.setTimeout(startLoop, delay);
     return () => { clearTimeout(timer); cancelAnimationFrame(raf); io?.disconnect(); };
-  }, [kind, active, still, w, h, scale, delay]);
+  }, [kind, camo, active, still, w, h, scale, delay]);
   return <canvas ref={ref} style={{ width: w, height: h }} className="block mx-auto max-w-full" />;
 }

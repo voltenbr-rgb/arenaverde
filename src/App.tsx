@@ -48,6 +48,9 @@ export default function App() {
   const [mode, setMode] = useState<Mode>(urlRoom ? 'online' : 'solo');
   const [kinds, setKinds] = useState<string[]>(() => { try { const k = JSON.parse(LS.get('tanks') || '[]'); if (k.length === 2) return k; } catch { /* */ } return [LS.get('tank') || 'merkava', 'abrams']; });
   const [active, setActive] = useState(0);
+  // camuflagem escolhida para cada tanque (fica salva no aparelho)
+  const [camos, setCamos] = useState<Record<string, string>>(() => { try { return JSON.parse(LS.get('camos') || '{}'); } catch { return {}; } });
+  const setCamo = (tank: string, camo: string) => setCamos((c) => { const n = { ...c, [tank]: camo }; LS.set('camos', JSON.stringify(n)); return n; });
   const [mission, setMissionState] = useState<string>(() => getMission(LS.get('mission')).id);
   const setMission = (id: string) => { setMissionState(id); LS.set('mission', id); };
   const [cfg, setCfg] = useState<any>(null);
@@ -107,7 +110,7 @@ export default function App() {
     Sound.init(); if (touch && CAN_FS && !isFullscreen()) enterFullscreen(); // no celular, a partida já abre em tela cheia
     const mid = typeof id === 'string' ? id : mission; if (typeof id === 'string') setMission(id);
     let md; try { md = await fetchMission(mode === 'versus' ? 'resgate' : mid); } catch { alert('Não foi possível baixar a missão. Verifique a internet e tente de novo.'); return; }
-    setEnd(null); setPaused(false); setCfg({ mode, kinds: mode === 'solo' ? [kinds[0]] : kinds, role: 'local', mission: mid, missionData: md, devices: mode === 'coop' || mode === 'versus' ? devices || cfg?.devices : undefined }); setGameKey((k) => k + 1); setScreen('game');
+    setEnd(null); setPaused(false); setCfg({ mode, kinds: mode === 'solo' ? [kinds[0]] : kinds, camos: kinds.map((k) => camos[k] || 'original'), role: 'local', mission: mid, missionData: md, devices: mode === 'coop' || mode === 'versus' ? devices || cfg?.devices : undefined }); setGameKey((k) => k + 1); setScreen('game');
   };
   const startOnline = async (s: OnlineStart) => {
     Sound.init(); if (touch && CAN_FS && !isFullscreen()) enterFullscreen();
@@ -197,7 +200,7 @@ export default function App() {
                   </p>
                 </div>
                 {/* Cooperativo no PC: cada jogador entra com o seu aparelho (teclado ou controle) */}
-                {(mode === 'coop' || mode === 'versus') && !touch && <CoopLobby kinds={kinds} setKind={setKind} setActive={setActive} mission={mission} setMission={setMission} onStart={(d, id) => startLocal(id, d)} versus={mode === 'versus'} />}
+                {(mode === 'coop' || mode === 'versus') && !touch && <CoopLobby kinds={kinds} setKind={setKind} setActive={setActive} mission={mission} setMission={setMission} onStart={(d, id) => startLocal(id, d)} versus={mode === 'versus'} camos={camos} setCamo={setCamo} />}
                 {/* Escolha da missão (no online, quem cria a sala escolhe; quem entra pelo convite recebe a do anfitrião) */}
                 {mode !== 'versus' && !invite && !(mode === 'coop' && !touch) && (
                   <div>
@@ -225,7 +228,7 @@ export default function App() {
                 </div>
                 {touch && two && portrait && <p className="text-xs text-amber-300">↻ Gire o aparelho na horizontal para jogarem lado a lado.</p>}
               </div>
-              <Garage kinds={kinds} setKind={setKind} players={two ? 2 : 1} active={two ? active : 0} setActive={setActive} />
+              <Garage kinds={kinds} setKind={setKind} players={two ? 2 : 1} active={two ? active : 0} setActive={setActive} camos={camos} setCamo={setCamo} />
             </div>
           </div>
         </div>

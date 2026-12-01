@@ -56,7 +56,7 @@ export class Game {
     this.players = [];
     for (let i = 0; i < n; i++) {
       const kind = TANKS[kinds[i]] ? kinds[i] : 'merkava';
-      this.players.push({ i, kind, stats: TANKS[kind], tankR: new TankRenderer(kind), mounts: mountPoints(kind), ctrl: 'none', pad: -1, name: (cfg.names && cfg.names[i]) || `J${i + 1}`, col: PCOL[i] });
+      this.players.push({ i, kind, stats: TANKS[kind], tankR: new TankRenderer(kind, 34, 50, (cfg.camos && cfg.camos[i]) || 'original'), mounts: mountPoints(kind), ctrl: 'none', pad: -1, name: (cfg.names && cfg.names[i]) || `J${i + 1}`, col: PCOL[i] });
     }
     const local = this.touch ? 'touch' : 'kbm';
     if (this.mode === 'solo') { Object.assign(this.players[0], { ctrl: local, pad: PAD_ANY }); this.locals = [0]; }
@@ -140,7 +140,7 @@ export class Game {
     this.starts = starts;
     for (const p of this.players) {
       const [x, y, a] = starts[p.i]; p.t = newTank(x, y, a); p.tac = TAC_DEF(); p.salvo = null; p.alive = true; p.respawnT = 0; p.frags = 0; p.toast = null; p.gone = false;
-      p.cam = this.shared && p.i > 0 ? this.players[0].cam : { x: x - y, y: (x + y) / 2 }; p.aimW = { x: x + Math.cos(a) * 300, y: y + Math.sin(a) * 300 }; p.aimRel = 0; p.aimDist = 420; p.mmv = this.input.mouse.mv; p.lock = null; p.lockT = 0; p.aimAng = a; p.manualT = 0; p.atT = 0; p.target = null; p.tgt = null;
+      p.cam = this.shared && p.i > 0 ? this.players[0].cam : { x: x - y, y: (x + y) / 2 }; p.aimW = { x: x + Math.cos(a) * 300, y: y + Math.sin(a) * 300 }; p.aimRel = 0; p.aimDist = 420; p.mmv = undefined; p.msx = undefined; p.msy = undefined; p.lock = null; p.lockT = 0; p.aimAng = a; p.manualT = 0; p.atT = 0; p.target = null; p.tgt = null;
     }
     const MV = this.versus ? { type: 'versus' } : M; // no versus: só o mapa, sem objetivos
     this.convoy = []; this.base = null;
@@ -231,14 +231,15 @@ export class Game {
     // PC/controle: a torre só gira quando o jogador mira (mouse mexendo ou analógico direito).
     // Celular: mira automática no alvo mais próximo (como antes).
     if (c.aimMode === 'screen') {
-      if (c.mmv !== p.mmv) { // o mouse se mexeu: nova direção
-        p.mmv = c.mmv;
+      if (Math.hypot(c.sx - (p.msx ?? c.sx), c.sy - (p.msy ?? c.sy)) > 3 || p.msx === undefined) { // o mouse se mexeu de verdade: nova direção
+        p.msx = c.sx; p.msy = c.sy; if (p.mmv === undefined) { p.mmv = 1; p.aimW = ahead(p.aimAng || t.a, p.aimDist || 420); return; }
         const v = this.getViews().find((vv) => vv.p === p) || { w: this.fullW, h: this.fullH }; const ow = this.vw, oh = this.vh, oc = this._cam; this.vw = v.w; this.vh = v.h; this._cam = p.cam; const W = this.unIso(c.sx, c.sy); this.vw = ow; this.vh = oh; this._cam = oc;
         p.aimAng = Math.atan2(W.y - t.y, W.x - t.x); p.aimDist = clamp(Math.hypot(W.x - t.x, W.y - t.y), 140, 900);
       }
       p.aimW = ahead(p.aimAng, p.aimDist || 420); p.aimRel = angDiff(t.a, p.aimAng); p.manualT = 0;
     }
     else if (c.aimMode === 'world') { p.aimW = { x: c.wx, y: c.wy }; }
+    else if (c.aimMode === 'hold') { p.aimW = ahead(p.aimAng, p.aimDist || 420); }
     else if (c.aimMode === 'dir') { const ang = Math.atan2((2 * c.dy - c.dx) / 2, (2 * c.dy + c.dx) / 2); p.aimAng = ang; p.aimRel = angDiff(t.a, ang); p.aimW = ahead(ang); p.manualT = 1.2; }
     else if (c.aimMode === 'rot') { p.aimAng = (p.manualT > 0 ? p.aimAng : t.ta) + c.rot * p.stats.traverse * 1.2 * dt; p.aimW = ahead(p.aimAng); p.manualT = 2.5; }
     else if (p.ctrl === 'none' || p.ctrl === 'kbm') { // controle solto: a torre fica parada em relação ao casco

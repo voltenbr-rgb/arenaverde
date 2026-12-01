@@ -506,10 +506,44 @@ const PW = 300, PH = 250, POX = 150, POY = 165;
 
 // Renderiza casco e torre separadamente e guarda cada direção em cache:
 // o desenho pesado em camadas só acontece quando o ângulo muda.
+// ---------------------------------------------------------------- camuflagens
+// Recolorem a pintura (por luminância → paleta da camuflagem), mantendo o padrão de manchas,
+// sombras e detalhes do tanque. Contornos, esteiras, vidros e luzes não mudam.
+export const CAMOS = [
+  { id: 'original', name: 'Original', ramp: null },
+  { id: 'floresta', name: 'Floresta', ramp: ['#1b2414', '#33442a', '#4f6840', '#7f965f'] },
+  { id: 'deserto', name: 'Deserto', ramp: ['#4a3b24', '#8a7048', '#c2a676', '#ead8a8'] },
+  { id: 'neve', name: 'Neve', ramp: ['#3a4045', '#8c959a', '#d2d8db', '#f7f9f9'] },
+  { id: 'urbano', name: 'Urbano', ramp: ['#25272b', '#53575d', '#8b9096', '#c6c9cd'] },
+  { id: 'noturna', name: 'Noturna', ramp: ['#0b0e14', '#1b222d', '#323d4c', '#56677a'] },
+  { id: 'selva', name: 'Selva', ramp: ['#1a2a0f', '#3f5b1d', '#71902c', '#bba75a'] },
+  { id: 'oceano', name: 'Oceano', ramp: ['#172734', '#34536a', '#5e8199', '#a6bfcf'] },
+  { id: 'tigre', name: 'Tigre', ramp: ['#170f08', '#6b3a12', '#c86a1e', '#f2a84c'] },
+];
+const LUTS = {};
+function camoLut(id) {
+  if (id in LUTS) return LUTS[id]; const C = CAMOS.find((c) => c.id === id); if (!C || !C.ramp) return (LUTS[id] = null);
+  const st = C.ramp.map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]), lut = new Uint8ClampedArray(256 * 3);
+  for (let L = 0; L < 256; L++) { const t = Math.max(0, Math.min(1, 0.5 + ((L / 255 - 0.06) / 0.62 - 0.45) * 1.55)) * (st.length - 1), i = Math.min(st.length - 2, Math.floor(t)), f = t - i; for (let k = 0; k < 3; k++) lut[L * 3 + k] = st[i][k] + (st[i + 1][k] - st[i][k]) * f; }
+  return (LUTS[id] = lut);
+}
+function recolor(g, w, h, lut) {
+  const d = g.getImageData(0, 0, w, h), p = d.data;
+  for (let i = 0; i < p.length; i += 4) {
+    if (p[i + 3] < 8) continue; const r = p[i], gg = p[i + 1], b = p[i + 2], mx = r > gg ? (r > b ? r : b) : (gg > b ? gg : b), mn = r < gg ? (r < b ? r : b) : (gg < b ? gg : b);
+    if (mx < 22 || (mx - mn) < mx * 0.07) continue; // contorno/esteira (escuro ou cinza neutro)
+    if (b > gg + 8) continue; // vidro/azul
+    if (r > 120 && r > gg * 1.45) continue; // luzes vermelhas/laranja
+    const o = ((r * 77 + gg * 150 + b * 29) >> 8) * 3; p[i] = lut[o]; p[i + 1] = lut[o + 1]; p[i + 2] = lut[o + 2];
+  }
+  g.putImageData(d, 0, 0);
+}
+
 export class TankRenderer {
-  constructor(kind = 'merkava', hullCache = 34, turretCache = 50) { this.hullC = new LRU(hullCache); this.turC = new LRU(turretCache); this.res = 0; this.setKind(kind); }
+  constructor(kind = 'merkava', hullCache = 34, turretCache = 50, camo = 'original') { this.hullC = new LRU(hullCache); this.turC = new LRU(turretCache); this.res = 0; this.lut = camoLut(camo); this.setKind(kind); }
+  setCamo(camo) { const l = camoLut(camo); if (l !== this.lut) { this.lut = l; this.hullC.clear(); this.turC.clear(); this.res = 0; } }
   setKind(kind) { this.kind = TANKS[kind] ? kind : 'merkava'; this.S = buildSpec(this.kind); this.hullC.clear(); this.turC.clear(); }
-  ensure(res) { if (this.res !== res) { this.res = res; this.hullC.clear(); this.turC.clear(); this.tb = mk(PW * res, PH * res); this.ts = mk(PW * res, PH * res); } }
+  ensure(res) { if (this.res !== res) { this.res = res; this.hullC.clear(); this.turC.clear(); this.tb = mk(PW * res, PH * res); if (this.lut) this.tb.getContext('2d', { willReadFrequently: true }); this.ts = mk(PW * res, PH * res); } }
 
   compose(drawBody, polys, dx, dy) {
     const r = this.res, out = mk(PW * r, PH * r), og = out.getContext('2d');
@@ -518,6 +552,7 @@ export class TankRenderer {
     og.restore();
     const b = this.tb, bg = b.getContext('2d'); bg.setTransform(1, 0, 0, 1, 0, 0); bg.globalCompositeOperation = 'source-over'; bg.clearRect(0, 0, b.width, b.height);
     drawBody(bg);
+    if (this.lut) recolor(bg, b.width, b.height, this.lut); // camuflagem escolhida
     bg.setTransform(1, 0, 0, 1, 0, 0); bg.globalCompositeOperation = 'source-atop';
     const gr = bg.createLinearGradient(0, (POY - 90) * r, 0, (POY + 40) * r); gr.addColorStop(0, 'rgba(255,250,215,.12)'); gr.addColorStop(.6, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,12,.18)');
     bg.fillStyle = gr; bg.fillRect(0, 0, b.width, b.height); bg.globalCompositeOperation = 'source-over';

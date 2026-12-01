@@ -109,7 +109,11 @@ export class Input {
       const P = this.readPad(padIndex);
       if (P) {
         if (Math.hypot(P.mx, P.my) > DEAD) c.stick = { x: P.mx, y: P.my };
-        if (Math.hypot(P.ax, P.ay) > 0.35) { c.aimMode = 'dir'; c.dx = P.ax; c.dy = P.ay; }
+        // Analógico direito: só mira com ele bem inclinado. Ao soltar, ele volta ao centro passando por
+        // posições intermediárias (e às vezes passa do centro) — esse "caminho de volta" é ignorado.
+        const m = Math.hypot(P.ax, P.ay);
+        if (m > 0.62) { c.aimMode = 'dir'; c.dx = P.ax; c.dy = P.ay; }
+        else if (m > 0.12) c.aimMode = 'hold'; // voltando ao centro: mantém a mira (e não deixa o mouse pegar)
         c.fireL = c.fireL || P.fireL; c.fireR = c.fireR || P.fireR; c.tac.push(...P.tac); c.pause = P.start;
       }
     }

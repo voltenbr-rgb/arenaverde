@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { TANKS } from '../game/tank';
+import { TANKS, CAMOS } from '../game/tank';
 import { MISSION_LIST, missionLabel, doneMissions } from '../game/missions';
 
 // =====================================================================================
@@ -15,9 +15,9 @@ const IDS = Object.keys(TANKS);
 const devName = (d?: Device | null) => (!d ? '' : d.type === 'kbm' ? '⌨️ Teclado e mouse' : `🎮 Controle ${d.index + 1}`);
 const sameDev = (a?: Device | null, b?: Device | null) => !!a && !!b && a.type === b.type && (a.type === 'kbm' || (a as any).index === (b as any).index);
 
-export default function CoopLobby({ kinds, setKind, setActive, mission, setMission, onStart, versus = false }: {
+export default function CoopLobby({ kinds, setKind, setActive, mission, setMission, onStart, versus = false, camos = {}, setCamo }: {
   kinds: string[]; setKind: (i: number, id: string) => void; setActive: (i: number) => void;
-  mission: string; setMission: (id: string) => void; onStart: (devices: Device[], missionId?: string) => void; versus?: boolean;
+  mission: string; setMission: (id: string) => void; onStart: (devices: Device[], missionId?: string) => void; versus?: boolean; camos?: Record<string, string>; setCamo?: (tank: string, camo: string) => void;
 }) {
   // passos: 0 J1 entra · 1 J1 tanque · 2 J2 entra · 3 J2 tanque · 4 menu (continuar/novo/fase) · 5 escolher fase
   const [step, setStep] = useState(0);
@@ -25,7 +25,7 @@ export default function CoopLobby({ kinds, setKind, setActive, mission, setMissi
   const [fase, setFase] = useState(() => Math.max(0, MISSION_LIST.findIndex((m) => m.id === mission)));
   const [dev, setDev] = useState<(Device | null)[]>([null, null]);
   const [pads, setPads] = useState<string[]>([]);
-  const S = useRef<any>({}); S.current = { step, dev, kinds, mission, setKind, setMission, onStart, versus, opt, fase }; // sempre a versão mais nova
+  const S = useRef<any>({}); S.current = { step, dev, kinds, mission, setKind, setMission, onStart, versus, opt, fase, camos, setCamo }; // sempre a versão mais nova
   useEffect(() => { setActive(step >= 2 ? 1 : 0); }, [step]);
 
   // ações comuns a teclado e controle
@@ -38,7 +38,7 @@ export default function CoopLobby({ kinds, setKind, setActive, mission, setMissi
   ];
   const go = (id: string) => { S.current.setMission(id); S.current.onStart(S.current.dev as Device[], id); };
   // ações comuns a teclado e controle
-  type A = 'ok' | 'back' | 'left' | 'right' | 'up' | 'down' | 'start';
+  type A = 'ok' | 'back' | 'left' | 'right' | 'up' | 'down' | 'start' | 'cprev' | 'cnext';
   const act = (d: Device, a: A) => {
     const { step, dev, kinds, versus, opt, fase, setKind } = S.current, who = step <= 1 ? 0 : 1;
     if (a === 'back') { if (step > 0) { if (step === 2) setDev([dev[0], null]); if (step === 1) setDev([null, null]); setStep(step === 5 ? 4 : step - 1); } return; }
@@ -46,6 +46,7 @@ export default function CoopLobby({ kinds, setKind, setActive, mission, setMissi
     if (step === 2 && (a === 'ok' || a === 'start')) { if (sameDev(d, dev[0])) return; setDev([dev[0], d]); setStep(3); return; }
     if ((step === 1 || step === 3) && sameDev(d, dev[who])) {
       if (a === 'ok' || a === 'start') { setStep(step + 1); setOpt(0); return; }
+      if (a === 'cprev' || a === 'cnext') { const C = S.current, k = kinds[who], i = CAMOS.findIndex((c) => c.id === (C.camos[k] || 'original')); C.setCamo?.(k, CAMOS[(i + (a === 'cnext' ? 1 : -1) + CAMOS.length) % CAMOS.length].id); return; }
       const delta = { left: -1, right: 1, up: -5, down: 5 }[a as string]; // grade de 5 colunas
       if (delta) { const i = IDS.indexOf(kinds[who]), n = (i + delta + IDS.length * 2) % IDS.length; setKind(who, IDS[n]); }
       return;
@@ -68,7 +69,7 @@ export default function CoopLobby({ kinds, setKind, setActive, mission, setMissi
   // teclado
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      const map: any = { Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', Escape: 'back', Backspace: 'back', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down' };
+      const map: any = { Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', Escape: 'back', Backspace: 'back', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down', KeyQ: 'cprev', KeyE: 'cnext' };
       const a = map[e.code]; if (!a) return; e.preventDefault(); act({ type: 'kbm' }, a);
     };
     addEventListener('keydown', k); return () => removeEventListener('keydown', k);
@@ -82,8 +83,8 @@ export default function CoopLobby({ kinds, setKind, setActive, mission, setMissi
       setPads((o) => (o.join('|') === names.join('|') ? o : names));
       for (const p of gp) {
         const b = (n: number) => !!(p.buttons[n] && p.buttons[n].pressed), x = p.axes[0] || 0, y = p.axes[1] || 0;
-        const now: Record<string, boolean> = { ok: b(0), back: b(1), start: b(9), left: b(14) || x < -0.6, right: b(15) || x > 0.6, up: b(12) || y < -0.6, down: b(13) || y > 0.6 }, pv = prev[p.index] || {};
-        for (const a of ['ok', 'back', 'start', 'left', 'right', 'up', 'down']) if (now[a] && !pv[a]) act({ type: 'pad', index: p.index }, a as any);
+        const now: Record<string, boolean> = { ok: b(0), back: b(1), start: b(9), left: b(14) || x < -0.6, right: b(15) || x > 0.6, up: b(12) || y < -0.6, down: b(13) || y > 0.6, cprev: b(4), cnext: b(5) }, pv = prev[p.index] || {};
+        for (const a of ['ok', 'back', 'start', 'left', 'right', 'up', 'down', 'cprev', 'cnext']) if (now[a] && !pv[a]) act({ type: 'pad', index: p.index }, a as any);
         prev[p.index] = now;
       }
       raf = requestAnimationFrame(loop);
@@ -106,8 +107,8 @@ export default function CoopLobby({ kinds, setKind, setActive, mission, setMissi
           <div className={`mt-2 text-sm ${current || (i === 1 && step === 2) ? 'text-amber-100 animate-pulse' : 'text-stone-500'}`}>{(i === 0 && step === 0) || (i === 1 && step === 2) ? joinHint(i) : 'Aguardando…'}</div>
         ) : (
           <div className="mt-1">
-            <div className="font-black text-amber-100">{(TANKS as any)[kinds[i]]?.name} {done && <span className="text-lime-400">✓</span>}</div>
-            {!done && <div className="text-xs text-stone-300 mt-1">{isPad(dev[i]) ? <>Direcional <b>◀ ▶ ▲ ▼</b> troca o tanque · <b>✕</b> confirma · <b>○</b> volta</> : <>Setas <b>← → ↑ ↓</b> ou clique no tanque · <b>ENTER</b> confirma · <b>ESC</b> volta</>}</div>}
+            <div className="font-black text-amber-100">{(TANKS as any)[kinds[i]]?.name} <span className="text-[10px] text-stone-400 font-bold">· {CAMOS.find((c) => c.id === (camos[kinds[i]] || 'original'))?.name}</span> {done && <span className="text-lime-400">✓</span>}</div>
+            {!done && <div className="text-xs text-stone-300 mt-1">{isPad(dev[i]) ? <>Direcional <b>◀ ▶ ▲ ▼</b> troca o tanque · <b>L1/R1</b> camuflagem · <b>✕</b> confirma · <b>○</b> volta</> : <>Setas <b>← → ↑ ↓</b> troca o tanque · <b>Q/E</b> camuflagem · <b>ENTER</b> confirma · <b>ESC</b> volta</>}</div>}
           </div>
         )}
       </div>
