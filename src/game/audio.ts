@@ -41,13 +41,16 @@ class SoundFX {
   }
 
   // ---------- sons gravados
+  // quantos sons gravados já terminaram de carregar (ok ou falha → fica o sintetizado)
+  sfxStatus() { return { ok: this.sfxOk || 0, fail: this.sfxFail || 0, total: Object.keys(SFX_FILES).length }; }
   loadSamples() {
+    if (this.sfxStarted) return; this.sfxStarted = true;
     const base = (import.meta.env && import.meta.env.BASE_URL) || '/';
     for (const [k, f] of Object.entries(SFX_FILES)) {
       fetch(base + 'sfx/' + f).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
         .then((ab) => new Promise((ok, no) => this.ctx.decodeAudioData(ab, ok, no)))
-        .then((b) => { this.buf[k] = LOOPS[k] ? this.seamless(b, LOOPS[k]) : b; if (LOOPS[k] && k !== 'metralhadora') this.startLoop(k); })
-        .catch(() => { /* fica o som sintetizado */ });
+        .then((b) => { this.buf[k] = LOOPS[k] ? this.seamless(b, LOOPS[k]) : b; if (LOOPS[k] && k !== 'metralhadora') this.startLoop(k); this.sfxOk = (this.sfxOk || 0) + 1; })
+        .catch(() => { this.sfxFail = (this.sfxFail || 0) + 1; /* fica o som sintetizado */ });
     }
   }
   // Gera um loop sem emenda: corta as bordas (folga do MP3) e funde o fim no começo

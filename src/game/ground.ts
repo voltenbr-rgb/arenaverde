@@ -63,6 +63,13 @@ export class Ground {
   }
   // Assa com antecedência UM bloco por quadro (o mais próximo ainda não assado) perto da câmera,
   // assim o chão já está pronto quando aparece na tela e não há engasgo ao andar pelo mapa
+  // quantos blocos do raio já estão prontos [prontos, total]
+  coverage(x, y, R) {
+    const C = this.C; let h = 0, n = 0;
+    const i0 = Math.max(0, Math.floor((x - R) / C)), i1 = Math.min(this.n - 1, Math.floor((x + R) / C)), j0 = Math.max(0, Math.floor((y - R) / C)), j1 = Math.min(this.n - 1, Math.floor((y + R) / C));
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { if (Math.hypot(i * C + C / 2 - x, j * C + C / 2 - y) >= R) continue; n++; if (this.chunks.has(i * 100 + j)) h++; }
+    return [h, n];
+  }
   prebake(x, y, R = 1500) {
     const C = this.C; this.focus = { x, y }; let best = 1e9, bi = -1, bj = -1;
     const i0 = Math.max(0, Math.floor((x - R) / C)), i1 = Math.min(this.n - 1, Math.floor((x + R) / C)), j0 = Math.max(0, Math.floor((y - R) / C)), j1 = Math.min(this.n - 1, Math.floor((y + R) / C));

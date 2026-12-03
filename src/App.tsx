@@ -20,6 +20,7 @@ import IntroVideo, { introSeen } from './components/IntroVideo';
 import VolumePanel from './components/VolumePanel';
 import EcoToggle from './components/EcoToggle';
 import CamToggle from './components/CamToggle';
+import LoadingScreen, { type LoadInfo } from './components/LoadingScreen';
 import InstallButton from './components/InstallButton';
 import CoopLobby, { type Device } from './components/CoopLobby';
 
@@ -68,6 +69,8 @@ export default function App() {
   const setMission = (id: string) => { setMissionState(id); LS.set('mission', id); };
   const [cfg, setCfg] = useState<any>(null);
   const [loadingM, setLoadingM] = useState(false);
+  const [load, setLoad] = useState<LoadInfo | null>(null); const loadRef = useRef<LoadInfo | null>(null); loadRef.current = load;
+  const retryRef = useRef<() => void>(() => {});
   const [done, setDone] = useState<string[]>(() => doneMissions());
   const [stars, setStars] = useState<Record<string, number>>(() => allStars());
   const [gameKey, setGameKey] = useState(0);
@@ -97,7 +100,7 @@ export default function App() {
 
   useEffect(() => {
     if (screen !== 'game' || !cfg || !ref.current || !assets) return;
-    const g = new (Game as any)(ref.current, assets, { ...cfg, touch }); game.current = g;
+    const g = new (Game as any)(ref.current, assets, { ...cfg, touch, hold: !!loadRef.current }); game.current = g;
     const offs = [
       GameStateAPI.on('onPause', setPaused),
       GameStateAPI.on('onMissionComplete', (e: any) => {
@@ -162,16 +165,29 @@ export default function App() {
   };
   // Cada missão é baixada só quando vai ser jogada (public/missions/<id>.json); depois fica no aparelho
   const fetchMission = async (id: string) => { setLoadingM(true); try { return await loadMission(id); } finally { setLoadingM(false); } };
+  // Abre a tela de carregamento e baixa/confere a missão (se a cópia guardada estiver estragada, baixa de novo)
+  const beginLoad = async (id: string, online = false) => {
+    const info: any = getMission(id);
+    const L: LoadInfo = { name: info.name, icon: info.icon, desc: info.desc, label: missionLabel(info), online, mission: 'run', t0: performance.now() };
+    loadRef.current = L; setLoad(L);
+    let md = null;
+    try { md = await fetchMission(id); } catch { try { md = await loadMission(id, true); } catch { md = null; } }
+    if (!md) { const F = { ...L, mission: 'fail' as const, err: 'Não foi possível baixar a missão. Verifique a internet.' }; loadRef.current = F; setLoad(F); return null; }
+    const O = { ...L, mission: 'ok' as const }; loadRef.current = O; setLoad(O); return md;
+  };
+  const loadReady = () => { const g = game.current; if (g) { g.hold = false; g.last = performance.now(); } loadRef.current = null; setLoad(null); };
   const startLocal = async (id?: string, devices?: Device[]) => {
     Sound.init(); if (touch && CAN_FS && !isFullscreen()) enterFullscreen(); // no celular, a partida já abre em tela cheia
     const mid = typeof id === 'string' ? id : mission; if (typeof id === 'string') setMission(id);
-    let md; try { md = await fetchMission(mode === 'versus' ? 'resgate' : mid); } catch { alert('Não foi possível baixar a missão. Verifique a internet e tente de novo.'); return; }
+    retryRef.current = () => startLocal(id, devices);
+    const md = await beginLoad(mode === 'versus' ? 'resgate' : mid); if (!md) return;
     setEnd(null); setPaused(false); setCfg({ mode, kinds: mode === 'solo' ? [kinds[0]] : kinds, camos: kinds.map((k) => camos[k] || 'original'), role: 'local', mission: mid, missionData: md, devices: mode === 'coop' || mode === 'versus' ? devices || cfg?.devices : undefined }); setGameKey((k) => k + 1); setScreen('game');
   };
   const startOnline = async (s: OnlineStart) => {
     Sound.init(); if (touch && CAN_FS && !isFullscreen()) enterFullscreen();
     wireRoom(s);
-    let md; try { md = await fetchMission(s.mission || 'resgate'); } catch { alert('Não foi possível baixar a missão. Verifique a internet.'); return; }
+    retryRef.current = () => startOnline(s);
+    const md = await beginLoad(s.mission || 'resgate', true); if (!md) return;
     if (s.role === 'host' && s.mission) setMission(s.mission);
     setEnd(null); setPaused(false); setPickM(false); setInvite(null); setCfg({ mode: 'online', role: s.role, net: s.net, seed: s.seed, kinds: s.kinds, mission: s.mission, missionData: md, resume: s.resume }); setGameKey((k) => k + 1); setScreen('game');
   };
@@ -507,6 +523,7 @@ export default function App() {
           </div>
         </div>
       )}
+      {load && <LoadingScreen load={load} assetsOk={!!assets} getGame={() => game.current} onReady={loadReady} onRetry={() => retryRef.current()} onBack={() => { loadRef.current = null; setLoad(null); if (screen !== 'game') return; toMenu(); }} />}
       {toast && <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-lg bg-black/90 border border-amber-600 text-amber-200 text-sm font-black">{toast}</div>}
       {intro && <IntroVideo onClose={() => setIntro(false)} />}
     </div>

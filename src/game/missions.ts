@@ -64,19 +64,33 @@ export function isUnlocked(id) {
 
 // Baixa o mapa da missão (uma vez); guarda no aparelho para jogar offline depois.
 const MEM = new Map();
-export async function loadMission(id) {
+// Confere se o arquivo da missão está inteiro (não corrompido / cortado)
+export function missionOk(d) {
+  if (!d || typeof d !== 'object') return false;
+  const pair = (p) => Array.isArray(p) && p.length >= 2 && p.every((v) => typeof v === 'number' && isFinite(v));
+  if (!Array.isArray(d.road) || d.road.length < 2 || !d.road.every(pair)) return false;
+  if (d.start && (!Array.isArray(d.start) || !d.start.every(pair))) return false;
+  if (d.nests && (!Array.isArray(d.nests) || !d.nests.every(pair))) return false;
+  if (d.type === 'trem' && !(d.train && d.quartel && pair(d.quartel.at))) return false;
+  if (d.type === 'comboio' && !d.convoy) return false;
+  return true;
+}
+// fresh = ignora as cópias guardadas e baixa de novo (usado quando a cópia está estragada)
+export async function loadMission(id, fresh = false) {
   const info = getMission(id); id = info.id;
-  if (MEM.has(id)) return MEM.get(id);
+  if (!fresh && MEM.has(id) && missionOk(MEM.get(id))) return MEM.get(id);
+  MEM.delete(id);
   let data = null;
   try {
     const base = (import.meta.env && import.meta.env.BASE_URL) || '/';
-    const r = await fetch(`${base}missions/${id}.json`, { cache: 'no-cache' });
+    const r = await fetch(`${base}missions/${id}.json`, { cache: fresh ? 'reload' : 'no-cache' });
     if (!r.ok) throw new Error('http ' + r.status);
     data = await r.json();
+    if (!missionOk(data)) throw new Error('arquivo da missão incompleto');
     try { localStorage.setItem('mission_data_' + id, JSON.stringify(data)); } catch { /* */ }
   } catch (e) {
     try { data = JSON.parse(localStorage.getItem('mission_data_' + id) || 'null'); } catch { /* */ }
-    if (!data) throw e;
+    if (!missionOk(data)) { try { localStorage.removeItem('mission_data_' + id); } catch { /* */ } throw e; }
   }
   const M = { ...info, ...data, id };
   MEM.set(id, M); return M;

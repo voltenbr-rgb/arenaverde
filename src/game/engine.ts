@@ -93,10 +93,13 @@ export class Game {
     this.resize(); this.reset();
     if (this.net) this.wireNet();
     if (cfg.resume) this.applyResume(cfg.resume);
+    this.hold = !!cfg.hold; this.terrain = 0; this.drawn = false;
     this.last = performance.now();
     const loop = (now) => {
       // modo economia: no máximo ~30 quadros por segundo (pula os quadros intermediários da tela)
       if (this.eco && now - this.last < 30) { this.raf = requestAnimationFrame(loop); return; }
+      // tela de carregamento: o jogo fica parado preparando o terreno em volta do início
+      if (this.hold) { this.holdWork(); this.last = now; this.raf = requestAnimationFrame(loop); return; }
       // o 1º quadro pode vir com tempo negativo: o passo de tempo nunca é menor que zero
       const raw = now - this.last, dt = Math.max(0, Math.min(0.05, raw / 1000)); this.last = now;
       const w0 = performance.now();
@@ -672,6 +675,15 @@ export class Game {
       if (this.role === 'host') { const g = this.players[1]; g.gone = true; g.alive = false; this.setToast(this.players[0], 'PARCEIRO CAIU — ele pode voltar pelo mesmo link', '#ff8a7a', 5); }
       else this.netLost = true;
     }));
+  }
+  // Carregamento: assa o chão em volta dos tanques (até 3 blocos por quadro) e desenha um quadro
+  // para preparar os desenhos dos tanques. loadInfo() diz quanto falta (usado pela tela de carregamento).
+  holdWork() {
+    const R = 1300, pts = this.players.filter((p) => !p.gone).map((p) => p.t);
+    for (let k = 0; k < 3; k++) for (const t of pts) this.ground.prebake(t.x, t.y, R);
+    let have = 0, need = 0; for (const t of pts) { const [h, n] = this.ground.coverage(t.x, t.y, R); have += h; need += n; }
+    this.terrain = need ? have / need : 1;
+    if (this.terrain >= 1 && !this.drawn) { try { this.render(); this.drawn = true; } catch { /* */ } }
   }
   // anfitrião: o parceiro voltou para a sala no meio da missão
   guestBack() {
