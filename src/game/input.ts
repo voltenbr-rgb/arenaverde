@@ -48,7 +48,7 @@ export class Input {
         if (e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'Enter') e.preventDefault();
       },
       ku: (e) => { this.keys[e.code] = false; },
-      mm: (e) => { const r = this.c.getBoundingClientRect(); this.mouse.sx = e.clientX - r.left; this.mouse.sy = e.clientY - r.top; this.mouse.moved = true; this.mouse.mv++; },
+      mm: (e) => { const r = this.c.getBoundingClientRect(), z = this.zoom || 1; this.mouse.sx = (e.clientX - r.left) / z; this.mouse.sy = (e.clientY - r.top) / z; this.mouse.moved = true; this.mouse.mv++; },
       md: (e) => { if (e.button === 0) this.mouse.l = true; if (e.button === 2) this.mouse.r = true; },
       mu: (e) => { if (e.button === 0) this.mouse.l = false; if (e.button === 2) this.mouse.r = false; },
       cm: (e) => e.preventDefault(),

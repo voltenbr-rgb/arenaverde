@@ -551,7 +551,7 @@ export const RenderMethods = {
       g.drawImage(this.hudCache('T', keys.map((k) => { const q = this.tac[k]; return q.n + ':' + Math.ceil(q.cd * 10); }).join(',') + '|' + (this.tank.pod ? 1 : 0) + '|' + P.ctrl + '|' + bsc.toFixed(3), BW, BH, draw), vw / 2 - tw * bsc / 2 - 1, vh - 14 - 92 * bsc - 1, BW, BH);
     }
     // ---------- minimapa
-    const ms = this.touch ? Math.min(104, vw * 0.2) : split ? Math.min(112, vw * 0.17) : Math.min(150, vw * 0.2), mx = vw - ms - 14, my = this.touch ? 76 : vh - ms - 14, W = this.W || 3200, mp = (o) => [mx + o.x / W * ms, my + o.y / W * ms];
+    const Zm = this.zoom || 1, ms = this.touch ? Math.min(96 / Zm, vw * 0.2) : split ? Math.min(112, vw * 0.17) : Math.min(150, vw * 0.2), mx = vw - ms - 14 / Zm, my = this.touch ? 76 / Zm : vh - ms - 14, W = this.W || 3200, mp = (o) => [mx + o.x / W * ms, my + o.y / W * ms];
     panel(g, mx - 6, my - 6, ms + 12, ms + 12, 8); g.save(); g.beginPath(); g.rect(mx, my, ms, ms); g.clip();
     if (!this._mm || this._mmS !== Math.round(ms)) {
       const S = 2, c = document.createElement('canvas'); c.width = c.height = Math.round(ms) * S; const cg = c.getContext('2d'); cg.scale(S, S);

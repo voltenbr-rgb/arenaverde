@@ -19,6 +19,7 @@ import Landing from './landing/Landing';
 import IntroVideo, { introSeen } from './components/IntroVideo';
 import VolumePanel from './components/VolumePanel';
 import EcoToggle from './components/EcoToggle';
+import CamToggle from './components/CamToggle';
 import InstallButton from './components/InstallButton';
 import CoopLobby, { type Device } from './components/CoopLobby';
 
@@ -417,7 +418,7 @@ export default function App() {
             {cfg.mode === 'online' && <p className="text-xs text-sky-300 mb-3">No modo online a partida continua rodando para o parceiro.</p>}
             <div className="mb-4 grid md:grid-cols-2 gap-4 text-left">
               <ControlsHelp mode={cfg.mode} touch={touch} />
-              <div className="space-y-3"><div className="rounded-xl border border-stone-700 bg-black/40 p-3"><div className="text-xs font-black tracking-widest text-amber-200 mb-1">🔊 VOLUME</div><VolumePanel compact onMute={setMuted} /></div><EcoToggle /></div>
+              <div className="space-y-3"><div className="rounded-xl border border-stone-700 bg-black/40 p-3"><div className="text-xs font-black tracking-widest text-amber-200 mb-1">🔊 VOLUME</div><VolumePanel compact onMute={setMuted} /></div>{touch && <CamToggle />}<EcoToggle /></div>
             </div>
             <div className="flex flex-wrap gap-3 justify-center">
               <button className={green} onClick={() => game.current?.togglePause()}>CONTINUAR</button>

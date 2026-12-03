@@ -11,6 +11,7 @@ import { RenderMethods } from './render';
 import { Ground, ROAD, roadDist, setRoad, TREE_FALL, TREE_LIE, TREE_FADE } from './ground';
 import { World2 } from './world2';
 import { ecoActive } from './eco';
+import { camZoom } from './camzoom';
 import { Train } from './train';
 import { Tutorial } from './tutorial';
 import { Radio, loadVoices, stopVoice, pauseVoice } from './radio';
@@ -82,7 +83,7 @@ export class Game {
     this.qMax = this.touch ? 1 : 2; this.q = (this.touch || this.locals.length > 1) ? 1 : 2; this.frameEMA = 16; this.perfT = 0;
     this.paused = false; this.over = false; this.raf = 0;
     this.onRs = () => this.resize(); addEventListener('resize', this.onRs);
-    this.eco = ecoActive(); this.onEco = () => { this.eco = ecoActive(); this.resize(); }; addEventListener('eco', this.onEco);
+    this.eco = ecoActive(); this.onEco = () => { this.eco = ecoActive(); this.resize(); }; addEventListener('eco', this.onEco); addEventListener('camzoom', this.onRs);
     // Pausa automática: ao sair do app/aba, atender ligação ou bloquear a tela
     this.onVis = () => {
       if (document.hidden) { if (this.mode === 'online') Sound.setPaused(true); else if (!this.paused && !this.over) this.togglePause(); }
@@ -106,7 +107,7 @@ export class Game {
     };
     this.raf = requestAnimationFrame(loop);
   }
-  destroy() { (this.netOffs || []).forEach((f) => f()); stopVoice(); Sound.setAmbience(null); Sound.rainStop(); Sound.musicStop(true); document.removeEventListener('visibilitychange', this.onVis); removeEventListener('pagehide', this.onVis); cancelAnimationFrame(this.raf); this.input.unbind(); removeEventListener('resize', this.onRs); removeEventListener('eco', this.onEco); }
+  destroy() { (this.netOffs || []).forEach((f) => f()); stopVoice(); Sound.setAmbience(null); Sound.rainStop(); Sound.musicStop(true); document.removeEventListener('visibilitychange', this.onVis); removeEventListener('pagehide', this.onVis); cancelAnimationFrame(this.raf); this.input.unbind(); removeEventListener('resize', this.onRs); removeEventListener('eco', this.onEco); removeEventListener('camzoom', this.onRs); }
 
   // Qualidade adaptativa: baixa resolução/partículas se o aparelho não sustenta ~45 fps.
   // Mede o TRABALHO de cada quadro (atualizar + desenhar), não o intervalo entre quadros — assim
@@ -125,8 +126,10 @@ export class Game {
     this.partCap = QUALITY.parts[this.q]; this._vig = null;
     // economia: imagem mais leve no celular (1x) e menos fumaça/faíscas
     if (this.eco) { this.dpr = this.touch ? Math.min(dev, 1) : Math.min(this.dpr, 1.25); this.partCap = Math.min(this.partCap, 220); }
-    this.fullW = innerWidth; this.fullH = innerHeight; this.vw = this.fullW; this.vh = this.fullH; this.vx = 0; this.vy = 0;
-    this.c.width = Math.round(this.fullW * this.dpr); this.c.height = Math.round(this.fullH * this.dpr); this.c.style.width = this.fullW + 'px'; this.c.style.height = this.fullH + 'px';
+    // celular: câmera mais afastada — o jogo enxerga uma área maior e tudo (mapa, tanque e textos) fica menor
+    const Z = this.zoom = camZoom(this.touch); this.input.zoom = Z; this.dpr *= Z;
+    this.fullW = innerWidth / Z; this.fullH = innerHeight / Z; this.vw = this.fullW; this.vh = this.fullH; this.vx = 0; this.vy = 0;
+    this.c.width = Math.round(innerWidth * this.dpr / Z); this.c.height = Math.round(innerHeight * this.dpr / Z); this.c.style.width = innerWidth + 'px'; this.c.style.height = innerHeight + 'px';
   }
   togglePause() { if (this.over) return; this.paused = !this.paused; pauseVoice(this.paused); if (this.mode !== 'online') Sound.setPaused(this.paused); GameStateAPI.emit('onPause', this.paused); }
 
